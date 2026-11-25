@@ -9,6 +9,12 @@ import struct
 from pathlib import Path
 
 from patch_resolution import (
+    DEFAULT_SOURCE,
+    PatchError,
+    check_paths,
+    map_code_caves,
+    replace_import_dll,
+    write_output,
     CAVE_FILE_OFFSET,
     CAVE_VA,
     CONTINUE_VA,
@@ -54,10 +60,10 @@ EXPECTED_STARTUP_WIDTH_SITE2 = bytes.fromhex("89 1d a4 f3 4a 00")
 STARTUP_HEIGHT_SITE2_VA = 0x004873AD
 STARTUP_HEIGHT_SITE2_FILE_OFFSET = STARTUP_HEIGHT_SITE2_VA - IMAGE_BASE
 EXPECTED_STARTUP_HEIGHT_SITE2 = bytes.fromhex("89 35 a8 f3 4a 00")
-AUDIO_IMPORT_NAME = b"WINMM.dll\x00"
-AUDIO_PROXY_NAME = b"oggmm.dll\x00"
-TRACE_IMPORT_NAME = b"MSVFW32.dll\x00"
-TRACE_PROXY_NAME = b"antrace.dll\x00"
+AUDIO_IMPORT_NAME = b"WINMM.dll"
+AUDIO_PROXY_NAME = b"oggmm.dll"
+TRACE_IMPORT_NAME = b"MSVFW32.dll"
+TRACE_PROXY_NAME = b"antrace.dll"
 
 
 class CodeBuilder:
@@ -229,25 +235,26 @@ def build_background_scaler() -> bytes:
 
 
 def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bool = False) -> None:
+    check_paths(source, output)
     data = bytearray(source.read_bytes())
     digest = hashlib.sha256(data).hexdigest()
     if digest != ORIGINAL_SHA256:
-        raise SystemExit(
+        raise PatchError(
             f"Refusing to patch unexpected input SHA-256: {digest}\n"
             f"Expected: {ORIGINAL_SHA256}"
         )
 
     if data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(EXPECTED_SITE)] != EXPECTED_SITE:
-        raise SystemExit("Refusing to patch: resolution routine bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: resolution routine bytes do not match the expected AN.exe build")
     if data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(EXPECTED_LABEL_SITE)] != EXPECTED_LABEL_SITE:
-        raise SystemExit("Refusing to patch: resolution label bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: resolution label bytes do not match the expected AN.exe build")
     if data[UI_PATCH_SITE_FILE_OFFSET : UI_PATCH_SITE_FILE_OFFSET + len(EXPECTED_UI_SITE)] != EXPECTED_UI_SITE:
-        raise SystemExit("Refusing to patch: UI constructor bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: UI constructor bytes do not match the expected AN.exe build")
     if (
         data[BACKGROUND_PATCH_SITE_FILE_OFFSET : BACKGROUND_PATCH_SITE_FILE_OFFSET + len(EXPECTED_BACKGROUND_SITE)]
         != EXPECTED_BACKGROUND_SITE
     ):
-        raise SystemExit("Refusing to patch: background container bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: background container bytes do not match the expected AN.exe build")
     if (
         data[
             RESOLUTION_APPLY_SITE_FILE_OFFSET : RESOLUTION_APPLY_SITE_FILE_OFFSET
@@ -255,7 +262,7 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
         ]
         != EXPECTED_RESOLUTION_APPLY_SITE
     ):
-        raise SystemExit("Refusing to patch: resolution-apply bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: resolution-apply bytes do not match the expected AN.exe build")
     for offset, expected, description in (
         (STARTUP_WIDTH_SITE_FILE_OFFSET, EXPECTED_STARTUP_WIDTH_SITE, "startup width"),
         (STARTUP_HEIGHT_SITE_FILE_OFFSET, EXPECTED_STARTUP_HEIGHT_SITE, "startup height"),
@@ -263,7 +270,7 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
         (STARTUP_HEIGHT_SITE2_FILE_OFFSET, EXPECTED_STARTUP_HEIGHT_SITE2, "startup height second write"),
     ):
         if data[offset : offset + len(expected)] != expected:
-            raise SystemExit(f"Refusing to patch: {description} bytes do not match the expected AN.exe build")
+            raise PatchError(f"Refusing to patch: {description} bytes do not match the expected AN.exe build")
     resolution_routine = build_routine()
     ui_routine = build_ui_scaler()
     background_routine = build_background_scaler()
@@ -273,7 +280,15 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
         (BACKGROUND_CAVE_FILE_OFFSET, background_routine),
     ):
         if any(data[offset : offset + len(routine)]):
-            raise SystemExit("Refusing to patch: planned code cave is not zero-filled")
+            raise PatchError("Refusing to patch: planned code cave is not zero-filled")
+    map_code_caves(
+        data,
+        [
+            (CAVE_VA, len(resolution_routine)),
+            (UI_CAVE_VA, len(ui_routine)),
+            (BACKGROUND_CAVE_VA, len(background_routine)),
+        ],
+    )
 
     resolution_jump = b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA)
     label_jump = b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90"
@@ -298,16 +313,11 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
     data[STARTUP_WIDTH_SITE2_FILE_OFFSET : STARTUP_WIDTH_SITE2_FILE_OFFSET + len(preserve_saved_width)] = preserve_saved_width
     data[STARTUP_HEIGHT_SITE2_FILE_OFFSET : STARTUP_HEIGHT_SITE2_FILE_OFFSET + len(preserve_saved_height)] = preserve_saved_height
     if audio_proxy:
-        if data.count(AUDIO_IMPORT_NAME) != 1:
-            raise SystemExit("Refusing to patch: expected exactly one WINMM.dll import name")
-        data[data.index(AUDIO_IMPORT_NAME) : data.index(AUDIO_IMPORT_NAME) + len(AUDIO_IMPORT_NAME)] = AUDIO_PROXY_NAME
+        replace_import_dll(data, AUDIO_IMPORT_NAME, AUDIO_PROXY_NAME)
     if debug_trace:
-        if data.count(TRACE_IMPORT_NAME) != 1:
-            raise SystemExit("Refusing to patch: expected exactly one MSVFW32.dll import name")
-        data[data.index(TRACE_IMPORT_NAME) : data.index(TRACE_IMPORT_NAME) + len(TRACE_IMPORT_NAME)] = TRACE_PROXY_NAME
+        replace_import_dll(data, TRACE_IMPORT_NAME, TRACE_PROXY_NAME)
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(data)
+    write_output(output, data)
     print(f"Wrote {output}")
     print(f"Original SHA-256: {digest}")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
@@ -324,7 +334,7 @@ def main() -> None:
     parser.add_argument(
         "--source",
         type=Path,
-        default=Path("Alien Nations/Bin/AN.exe"),
+        default=DEFAULT_SOURCE,
         help="Original executable",
     )
     parser.add_argument(
@@ -355,7 +365,10 @@ def main() -> None:
             if args.audio
             else "patches/AN-widescreen-1920x1080.exe"
         )
-    patch(args.source, output, args.audio, args.debug)
+    try:
+        patch(args.source, output, args.audio, args.debug)
+    except PatchError as error:
+        raise SystemExit(f"error: {error}") from None
 
 
 if __name__ == "__main__":

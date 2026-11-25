@@ -30,6 +30,125 @@ EXPECTED_LABEL_SITE = bytes.fromhex("81 3d a4 f3 4a 00 20")
 LABEL_HELPER_OFFSET = 0
 
 EXPECTED_SITE = bytes.fromhex("a1 a4 f3 4a 00")
+DEFAULT_SOURCE = Path("Alien Nations/Bin/AN.exe")
+
+
+class PatchError(Exception):
+    """A refusal to patch; reported without a traceback."""
+
+
+def pe_header_offsets(data: bytes | bytearray) -> tuple[int, int, int]:
+    """Return (optional header offset, section table offset, section count)."""
+
+    if data[:2] != b"MZ":
+        raise PatchError("input is not a PE executable")
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe : pe + 4] != b"PE\x00\x00":
+        raise PatchError("input is not a PE executable")
+    section_count = struct.unpack_from("<H", data, pe + 6)[0]
+    optional_size = struct.unpack_from("<H", data, pe + 20)[0]
+    optional = pe + 24
+    return optional, optional + optional_size, section_count
+
+
+def pe_sections(data: bytes | bytearray) -> list[dict[str, int | str]]:
+    _, table, count = pe_header_offsets(data)
+    sections = []
+    for index in range(count):
+        offset = table + 40 * index
+        name, virtual_size, rva, raw_size, raw_pointer = struct.unpack_from("<8sIIII", data, offset)
+        sections.append(
+            {
+                "name": name.rstrip(b"\x00").decode("ascii", "replace"),
+                "header": offset,
+                "virtual_size": virtual_size,
+                "rva": rva,
+                "raw_size": raw_size,
+                "raw_pointer": raw_pointer,
+            }
+        )
+    return sections
+
+
+def rva_to_offset(data: bytes | bytearray, rva: int) -> int:
+    for section in pe_sections(data):
+        start = int(section["rva"])
+        if start <= rva < start + max(int(section["virtual_size"]), int(section["raw_size"])):
+            return int(section["raw_pointer"]) + rva - start
+    raise PatchError(f"RVA 0x{rva:x} is outside every section")
+
+
+def map_code_caves(data: bytearray, cave_ranges: list[tuple[int, int]]) -> None:
+    """Make sure the loader maps the code caves as part of .text.
+
+    The caves live in the zero padding after the end of .text (VirtualSize
+    0xa368a, raw size 0xa4000). Windows maps a section only up to its
+    VirtualSize and zero-fills the rest of the page, so code placed there
+    would read as zeros. Wine maps the whole page, which hid the problem.
+    Extend VirtualSize to cover the caves; SizeOfImage is unchanged because
+    .text still ends before the next page-aligned section.
+    """
+
+    text = next((s for s in pe_sections(data) if s["name"] == ".text"), None)
+    if text is None:
+        raise PatchError("no .text section")
+    rva = int(text["rva"])
+    if int(text["raw_pointer"]) != rva:
+        raise PatchError(".text file offsets do not equal its RVAs; patch offsets would be wrong")
+    end = max(va + size - IMAGE_BASE for va, size in cave_ranges)
+    for va, size in cave_ranges:
+        if not (rva <= va - IMAGE_BASE and va - IMAGE_BASE + size <= rva + int(text["raw_size"])):
+            raise PatchError(f"code cave 0x{va:x} is not inside the raw .text data")
+    for (va_a, size_a), (va_b, size_b) in zip(sorted(cave_ranges), sorted(cave_ranges)[1:]):
+        if va_a + size_a > va_b:
+            raise PatchError(f"code caves 0x{va_a:x} and 0x{va_b:x} overlap")
+    needed = (end - rva + 15) & ~15
+    next_rva = min((int(s["rva"]) for s in pe_sections(data) if int(s["rva"]) > rva), default=None)
+    if needed > int(text["raw_size"]) or (next_rva is not None and rva + needed > next_rva):
+        raise PatchError("code caves do not fit before the next section")
+    if needed > int(text["virtual_size"]):
+        struct.pack_into("<I", data, int(text["header"]) + 8, needed)
+
+
+def replace_import_dll(data: bytearray, old_name: bytes, new_name: bytes) -> None:
+    """Rename one imported DLL in place, through the import directory."""
+
+    if len(new_name) > len(old_name):
+        raise PatchError(f"{new_name!r} is longer than {old_name!r}")
+    optional, _, _ = pe_header_offsets(data)
+    import_rva, import_size = struct.unpack_from("<II", data, optional + 96 + 8)
+    descriptor = rva_to_offset(data, import_rva)
+    matches = []
+    while True:
+        original_thunk, _, _, name_rva, first_thunk = struct.unpack_from("<IIIII", data, descriptor)
+        if original_thunk == 0 and name_rva == 0 and first_thunk == 0:
+            break
+        name_offset = rva_to_offset(data, name_rva)
+        end = data.index(b"\x00", name_offset)
+        if bytes(data[name_offset:end]).lower() == old_name.lower():
+            matches.append(name_offset)
+        descriptor += 20
+    if len(matches) != 1:
+        raise PatchError(f"expected exactly one {old_name.decode()} import descriptor, found {len(matches)}")
+    offset = matches[0]
+    padded = new_name + b"\x00" * (len(old_name) - len(new_name) + 1)
+    data[offset : offset + len(padded)] = padded
+
+
+def check_paths(source: Path, output: Path) -> None:
+    if not source.is_file():
+        raise PatchError(f"source executable not found: {source}")
+    if output.exists() and output.resolve() == source.resolve():
+        raise PatchError("output path is the source executable; refusing to overwrite the original game file")
+    if output.resolve().parent == source.resolve().parent and output.name.lower() == "an.exe":
+        raise PatchError("refusing to write AN.exe next to the original executable")
+
+
+def write_output(output: Path, data: bytes | bytearray) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_name(output.name + ".tmp")
+    temporary.write_bytes(data)
+    temporary.replace(output)
 
 
 def rel32(source_va: int, instruction_size: int, target_va: int) -> bytes:
@@ -150,23 +269,25 @@ def label_helper_va() -> int:
 
 
 def patch(source: Path, output: Path) -> None:
+    check_paths(source, output)
     data = bytearray(source.read_bytes())
     digest = hashlib.sha256(data).hexdigest()
     if digest != ORIGINAL_SHA256:
-        raise SystemExit(
+        raise PatchError(
             f"Refusing to patch unexpected input SHA-256: {digest}\n"
             f"Expected: {ORIGINAL_SHA256}"
         )
 
     if data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(EXPECTED_SITE)] != EXPECTED_SITE:
-        raise SystemExit("Refusing to patch: resolution routine bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: resolution routine bytes do not match the expected AN.exe build")
     if data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(EXPECTED_LABEL_SITE)] != EXPECTED_LABEL_SITE:
-        raise SystemExit("Refusing to patch: resolution label bytes do not match the expected AN.exe build")
+        raise PatchError("Refusing to patch: resolution label bytes do not match the expected AN.exe build")
 
     routine = build_routine()
     cave = data[CAVE_FILE_OFFSET : CAVE_FILE_OFFSET + len(routine)]
     if any(cave):
-        raise SystemExit("Refusing to patch: planned code cave is not zero-filled")
+        raise PatchError("Refusing to patch: planned code cave is not zero-filled")
+    map_code_caves(data, [(CAVE_VA, len(routine))])
 
     jump = b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA)
     label_jump = b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90"
@@ -174,8 +295,7 @@ def patch(source: Path, output: Path) -> None:
     data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(jump)] = jump
     data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(label_jump)] = label_jump
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(data)
+    write_output(output, data)
     print(f"Wrote {output}")
     print(f"Original SHA-256: {digest}")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
@@ -187,7 +307,7 @@ def main() -> None:
     parser.add_argument(
         "--source",
         type=Path,
-        default=Path("Alien Nations/Bin/AN.exe"),
+        default=DEFAULT_SOURCE,
         help="Original executable",
     )
     parser.add_argument(
@@ -197,7 +317,10 @@ def main() -> None:
         help="Patched executable output",
     )
     args = parser.parse_args()
-    patch(args.source, args.output)
+    try:
+        patch(args.source, args.output)
+    except PatchError as error:
+        raise SystemExit(f"error: {error}") from None
 
 
 if __name__ == "__main__":
