@@ -1,0 +1,81 @@
+# Shared by build_oggmm.sh and build_antrace.sh (sourced, POSIX sh).
+# Picks the compiler for the game's proxy DLLs:
+#
+#   clang  clang + lld with the Wine headers and import libraries
+#          (imports only kernel32/user32/winmm; the original setup)
+#   mingw  i686-w64-mingw32-gcc (mingw-w64); needs no Wine at all, links the
+#          Universal C Runtime (part of Windows 10/11 and of Wine/Proton)
+#
+# AN_DLL_TOOLCHAIN=clang|mingw forces one; the default (auto) prefers clang
+# when the Wine headers are installed and falls back to mingw-w64.
+#
+# Provides: dll_toolchain (clang|mingw) and
+#   build_dll OUTPUT DEFFILE "CFLAGS" SOURCE... -- LIB...
+# where LIB is a plain DLL name (kernel32, user32, winmm).
+
+dll_repo="$(cd "$(dirname "$0")/.." && pwd)"
+
+have_clang_wine() {
+  command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1 &&
+    (. "$dll_repo/tools/wine_paths.sh") >/dev/null 2>&1
+}
+
+case "${AN_DLL_TOOLCHAIN:-auto}" in
+  clang) dll_toolchain=clang ;;
+  mingw) dll_toolchain=mingw ;;
+  auto)
+    if have_clang_wine; then
+      dll_toolchain=clang
+    elif command -v i686-w64-mingw32-gcc >/dev/null 2>&1; then
+      dll_toolchain=mingw
+    else
+      echo "no DLL toolchain: install clang + lld + Wine development files, or mingw-w64 (i686-w64-mingw32-gcc)" >&2
+      exit 3
+    fi ;;
+  *) echo "AN_DLL_TOOLCHAIN must be clang, mingw or auto" >&2; exit 2 ;;
+esac
+if [ "$dll_toolchain" = clang ]; then
+  . "$dll_repo/tools/wine_paths.sh"
+elif ! command -v i686-w64-mingw32-gcc >/dev/null 2>&1; then
+  echo "i686-w64-mingw32-gcc not found (mingw-w64)" >&2
+  exit 3
+fi
+
+build_dll() {
+  out="$1"; def="$2"; cflags="$3"; shift 3
+  sources=""
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    sources="$sources $1"; shift
+  done
+  [ $# -gt 0 ] && shift
+  libs="$*"
+  if [ "$dll_toolchain" = clang ]; then
+    lib_files=""
+    for lib in $libs; do lib_files="$lib_files $wine_libdir/lib$lib.a"; done
+    # shellcheck disable=SC2086
+    clang $cflags --target=i686-windows-gnu -shared \
+      -o "$out" $sources "$def" \
+      -I"$wine_include" \
+      -isystem /usr/include \
+      -isystem "$compiler_include" \
+      -L"$wine_libdir" \
+      -fuse-ld=lld \
+      -Wall -Wextra -Wno-unused-parameter \
+      -nostdlib \
+      -Wl,--major-os-version,5,--minor-os-version,1 \
+      -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
+      "$wine_libdir"/libwinecrt0.a $lib_files
+  else
+    lib_flags=""
+    for lib in $libs; do lib_flags="$lib_flags -l$lib"; done
+    # The sources define the winmm/msvfw32 functions they forward, which
+    # mingw's headers declare as dllimport; that is intended here.
+    # shellcheck disable=SC2086
+    i686-w64-mingw32-gcc $cflags -shared -O2 \
+      -o "$out" $sources "$def" \
+      -Wall -Wextra -Wno-unused-parameter -Wno-attributes -Wno-unknown-pragmas \
+      -static-libgcc \
+      -Wl,--enable-stdcall-fixup \
+      $lib_flags
+  fi
+}

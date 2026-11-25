@@ -1,7 +1,7 @@
 #!/bin/sh
 # Alien Nations (Die Völker) for Linux: install the GOG version into its own
-# Wine prefix with the widescreen/OGG-music patches, a launcher, a desktop
-# entry and an icon.
+# Proton (or Wine) prefix with the widescreen/OGG-music patches, a launcher,
+# a desktop entry and an icon.
 #
 #   sh linux/install.sh [options] /path/to/GOG/Alien\ Nations
 #   sh linux/install.sh --uninstall [--purge]
@@ -19,10 +19,16 @@ GOG_GAME_DIR is the installed GOG game folder (the one containing Bin/ and
 Data/), e.g. "~/GOG Games/Alien Nations".
 
 Options:
+  --runner R      proton (default when a Proton installation is found) or
+                  wine (the system Wine).
+  --proton DIR    Proton to use (default: newest GE-Proton in Steam's
+                  compatibilitytools.d, else Valve's Proton). The launcher
+                  falls back to the newest one if DIR disappears.
   --link          Symlink the game data instead of copying it (saves ~285 MB,
                   but the GOG folder must stay where it is).
   --dll-dir DIR   Use prebuilt oggmm.dll and antrace.dll from DIR instead of
-                  building them (for systems without clang/lld/Wine headers).
+                  building them (for systems without mingw-w64 or
+                  clang/lld/Wine headers).
   --check         Only check the dependencies.
   --uninstall     Remove the prefix, the installed game copy, launcher,
                   desktop entry and icon. Savegames are kept in a backup
@@ -38,7 +44,6 @@ EOF
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 base="$data_home/alien-nations"
-prefix="$base/prefix"
 game="$base/game"
 logs="$base/logs"
 bin_dir="${AN_BIN_DIR:-$HOME/.local/bin}"
@@ -57,7 +62,8 @@ distro_hint() {
   fi
   case "$id" in
     *arch*)
-      say "  Arch:   sudo pacman -S --needed wine python clang lld   (wine is a WoW64 build; no multilib needed)" ;;
+      say "  Arch:   sudo pacman -S --needed python mingw-w64-gcc umu-launcher   (Proton)"
+      say "          sudo pacman -S --needed wine python clang lld              (system Wine)" ;;
     *debian*|*ubuntu*)
       say "  Debian/Ubuntu: sudo dpkg --add-architecture i386 && sudo apt update"
       say "                 sudo apt install wine wine32:i386 libwine-dev python3 clang lld" ;;
@@ -103,10 +109,71 @@ find_winepulse_unix() {
 }
 
 can_build_dlls=0
+proton=""
 check_dependencies() {
   missing=0
-  say "Checking dependencies..."
-  for tool in wine wineboot wineserver python3; do
+  say "Checking dependencies (runner: $runner)..."
+  if ! command -v python3 >/dev/null 2>&1; then
+    say "  MISSING python3"
+    missing=1
+  else
+    say "  ok      python3"
+  fi
+  if [ "$runner" = proton ]; then
+    check_proton || missing=1
+  else
+    check_wine || missing=1
+  fi
+  check_toolchain
+  if [ "$missing" = 1 ]; then
+    say ""
+    say "Install the missing packages, for example:"
+    distro_hint
+    return 1
+  fi
+  return 0
+}
+
+check_proton() {
+  proton_missing=0
+  if proton="$(find_proton)"; then
+    say "  ok      Proton: $proton ($(cut -d' ' -f2 "$proton/version" 2>/dev/null))"
+  else
+    say "  MISSING Proton (GE-Proton in ~/.local/share/Steam/compatibilitytools.d, or"
+    say "          Valve's Proton installed through Steam); pass --proton DIR or use --runner wine"
+    proton_missing=1
+  fi
+  if command -v umu-run >/dev/null 2>&1; then
+    say "  ok      umu-run: Proton runs in the Steam Linux Runtime"
+  else
+    say "  info    umu-run not found: Proton is started directly, without the Steam"
+    say "          Linux Runtime (works for GE-Proton; umu-launcher is recommended)"
+  fi
+  if command -v pactl >/dev/null 2>&1 && ! pactl info >/dev/null 2>&1; then
+    warn "no PulseAudio/PipeWire server reachable right now; the game will be silent until one runs"
+  fi
+  return "$proton_missing"
+}
+
+check_toolchain() {
+  can_build_dlls=0
+  # Same order as tools/dll_toolchain.sh (AN_DLL_TOOLCHAIN=auto).
+  if command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1 &&
+     (. "$repo/tools/wine_paths.sh") >/dev/null 2>&1; then
+    can_build_dlls=1
+    say "  ok      clang, lld and Wine headers for building oggmm.dll/antrace.dll"
+  elif command -v i686-w64-mingw32-gcc >/dev/null 2>&1; then
+    can_build_dlls=1
+    say "  ok      mingw-w64 for building oggmm.dll/antrace.dll"
+  else
+    say "  info    cannot build the DLLs here (needs mingw-w64, or clang + lld + Wine"
+    say "          headers); use --dll-dir with DLLs built elsewhere from this repository"
+  fi
+}
+
+check_wine() {
+  missing=0
+  for tool in wine wineboot wineserver; do
     if command -v "$tool" >/dev/null 2>&1; then
       say "  ok      $tool"
     else
@@ -164,29 +231,11 @@ check_dependencies() {
       warn "no PulseAudio/PipeWire server reachable right now; the game will be silent until one runs"
     fi
   fi
+  return "$missing"
+}
 
-  can_build_dlls=1
-  for tool in clang ld.lld; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-      can_build_dlls=0
-    fi
-  done
-  if [ "$can_build_dlls" = 1 ] && ! (. "$repo/tools/wine_paths.sh") >/dev/null 2>&1; then
-    can_build_dlls=0
-  fi
-  if [ "$can_build_dlls" = 1 ]; then
-    say "  ok      clang, lld and Wine headers for building oggmm.dll/antrace.dll"
-  else
-    say "  info    cannot build the DLLs here (needs clang, lld, Wine headers/import libs);"
-    say "          use --dll-dir with DLLs built elsewhere from this repository"
-  fi
-  if [ "$missing" = 1 ]; then
-    say ""
-    say "Install the missing packages, for example:"
-    distro_hint
-    return 1
-  fi
-  return 0
+find_proton() {
+  AN_PROTON="$proton_arg" XDG_DATA_HOME="$data_home" sh "$repo/linux/alien-nations" --find-proton
 }
 
 # Extract the largest PNG from the GOG .ico (no external tools needed); fall
@@ -226,12 +275,23 @@ EOF
   return 1
 }
 
+# Stops processes still running in the game's prefixes.
+stop_prefixes() {
+  if [ -d "$base/prefix" ] && command -v wineserver >/dev/null 2>&1; then
+    WINEPREFIX="$base/prefix" wineserver -k 2>/dev/null || true
+  fi
+  if [ -d "$base/proton-prefix" ]; then
+    used="$(sed -n 's/^AN_PROTON="\(.*\)"$/\1/p' "$base/runner.conf" 2>/dev/null || true)"
+    if [ -n "$used" ] && [ -x "$used/files/bin/wineserver" ]; then
+      WINEPREFIX="$base/proton-prefix" "$used/files/bin/wineserver" -k 2>/dev/null || true
+    fi
+  fi
+}
+
 uninstall() {
   purge="$1"
   if [ -d "$base" ]; then
-    if [ -d "$prefix" ] && command -v wineserver >/dev/null 2>&1; then
-      WINEPREFIX="$prefix" wineserver -k 2>/dev/null || true
-    fi
+    stop_prefixes
     if [ "$purge" != 1 ] && [ -d "$game/savegames" ] && [ -n "$(ls -A "$game/savegames" 2>/dev/null)" ]; then
       backup="$data_home/alien-nations-savegames-$(date +%Y%m%d-%H%M%S)"
       cp -a "$game/savegames" "$backup"
@@ -255,12 +315,17 @@ uninstall() {
 
 # ---- argument parsing ----
 mode=install
+runner=""
+proton_arg=""
 link=0
 purge=0
 dll_dir=""
 source_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --runner) shift; [ $# -gt 0 ] || die "--runner needs proton or wine"; runner="$1" ;;
+    --runner=*) runner="${1#--runner=}" ;;
+    --proton) shift; [ $# -gt 0 ] || die "--proton needs a directory"; proton_arg="$1" ;;
     --link) link=1 ;;
     --dll-dir) shift; [ $# -gt 0 ] || die "--dll-dir needs a directory"; dll_dir="$1" ;;
     --check) mode=check ;;
@@ -272,6 +337,18 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ -n "$proton_arg" ]; then
+  [ -f "$proton_arg/proton" ] || die "not a Proton installation (no proton script): $proton_arg"
+  proton_arg="$(cd "$proton_arg" && pwd)"
+fi
+if [ -z "$runner" ]; then
+  if find_proton >/dev/null 2>&1; then runner=proton; else runner=wine; fi
+fi
+case "$runner" in
+  proton|wine) ;;
+  *) die "--runner must be proton or wine" ;;
+esac
 
 case "$mode" in
   uninstall) uninstall "$purge"; exit 0 ;;
@@ -297,7 +374,7 @@ if [ -n "$dll_dir" ]; then
     [ -f "$dll_dir/$dll" ] || die "$dll not found in $dll_dir"
   done
 elif [ "$can_build_dlls" != 1 ]; then
-  die "cannot build oggmm.dll/antrace.dll here; pass --dll-dir with prebuilt DLLs"
+  die "cannot build oggmm.dll/antrace.dll here; install mingw-w64 or pass --dll-dir with prebuilt DLLs"
 fi
 
 # Verify the executable before touching anything.
@@ -313,9 +390,7 @@ EOF
 
 say ""
 say "Installing into $base"
-if [ -d "$prefix" ]; then
-  WINEPREFIX="$prefix" wineserver -k 2>/dev/null || true
-fi
+stop_prefixes
 mkdir -p "$base" "$logs"
 
 # ---- game files ----
@@ -374,30 +449,60 @@ else
 fi
 say "Built AN-patched.exe (widescreen + OGG music) and the proxy DLLs"
 
-# ---- Wine prefix ----
+# ---- prefix ----
 # Wine Mono/Gecko are not needed; disabling them also avoids install prompts
 # and downloads during wineboot. winemenubuilder is disabled so Wine does not
 # add file associations, MIME types and menu entries to the user's desktop.
 export WINEDLLOVERRIDES="mscoree=;mshtml=;winemenubuilder.exe=d"
 export WINEDEBUG=-all
-if [ ! -f "$prefix/system.reg" ]; then
-  say "Creating the Wine prefix (this takes a moment)..."
-  arch=win32
-  if ! WINEPREFIX="$prefix" WINEARCH=win32 wineboot -i >"$logs/wineboot.log" 2>&1 ||
-     [ ! -f "$prefix/system.reg" ]; then
-    # WoW64-only Wine (e.g. Arch's wine 9+) cannot create win32 prefixes;
-    # it runs 32-bit programs in a 64-bit prefix instead.
-    rm -rf -- "$prefix"
-    arch=win64
-    WINEPREFIX="$prefix" WINEARCH=win64 wineboot -i >>"$logs/wineboot.log" 2>&1 ||
-      die "wineboot failed, see $logs/wineboot.log"
+if [ "$runner" = proton ]; then
+  prefix="$base/proton-prefix"
+  mkdir -p "$prefix"
+  # umu-run and a plain "proton run" both find the prefix through pfx.
+  [ -e "$prefix/pfx" ] || ln -s . "$prefix/pfx"
+  if [ ! -f "$prefix/system.reg" ]; then
+    say "Creating the Proton prefix with $(basename "$proton") (this takes a moment)..."
+    (
+      unset DISPLAY WAYLAND_DISPLAY
+      export WINEPREFIX="$prefix"
+      if command -v umu-run >/dev/null 2>&1; then
+        GAMEID=umu-0 PROTONPATH="$proton" umu-run wineboot -u
+      else
+        steam_root="$HOME/.steam/root"
+        [ -d "$steam_root" ] || steam_root="$data_home/Steam"
+        STEAM_COMPAT_DATA_PATH="$prefix" STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam_root" \
+          "$proton/proton" run wineboot -u
+      fi
+    ) >"$logs/prefix.log" 2>&1 || die "Proton prefix setup failed, see $logs/prefix.log"
+    say "Created the Proton prefix"
   fi
-  WINEPREFIX="$prefix" wineserver -w || true
-  say "Created a $arch Wine prefix"
+  {
+    echo "AN_RUNNER=proton"
+    printf 'AN_PROTON="%s"\n' "$proton"
+  } >"$base/runner.conf"
+else
+  prefix="$base/prefix"
+  if [ ! -f "$prefix/system.reg" ]; then
+    say "Creating the Wine prefix (this takes a moment)..."
+    arch=win32
+    if ! WINEPREFIX="$prefix" WINEARCH=win32 wineboot -i >"$logs/wineboot.log" 2>&1 ||
+       [ ! -f "$prefix/system.reg" ]; then
+      # WoW64-only Wine (e.g. Arch's wine 9+) cannot create win32 prefixes;
+      # it runs 32-bit programs in a 64-bit prefix instead.
+      rm -rf -- "$prefix"
+      arch=win64
+      WINEPREFIX="$prefix" WINEARCH=win64 wineboot -i >>"$logs/wineboot.log" 2>&1 ||
+        die "wineboot failed, see $logs/wineboot.log"
+    fi
+    WINEPREFIX="$prefix" wineserver -w || true
+    say "Created a $arch Wine prefix"
+  fi
+  echo "AN_RUNNER=wine" >"$base/runner.conf"
 fi
-[ -d "$prefix/drive_c/windows" ] || die "Wine prefix is incomplete: $prefix"
+[ -d "$prefix/drive_c/windows" ] || die "prefix is incomplete: $prefix"
 
-# Search paths of the game: Wine maps the Unix root to Z:.
+# Search paths of the game (the launcher rewrites this file on every start):
+# Wine maps the Unix root to Z:.
 windows_path="Z:$(printf '%s' "$game" | tr '/' '\\')\\"
 printf '[SearchPaths]\r\nHDDSearchPath=%s\r\nCDSearchPath=%s\r\n' "$windows_path" "$windows_path" \
   >"$prefix/drive_c/windows/AlienNations_usa.ini"
@@ -414,6 +519,8 @@ if [ -n "$ico" ] && make_icon "$ico" "$icon_file"; then
 else
   warn "could not create an icon from the GOG .ico"
 fi
+runner_name=Wine
+[ "$runner" = proton ] && runner_name=Proton
 cat >"$desktop_file" <<EOF
 [Desktop Entry]
 Type=Application
@@ -421,8 +528,8 @@ Version=1.0
 Name=Alien Nations
 Name[de]=Die Völker
 GenericName=Strategy game
-Comment=Alien Nations (GOG) with widescreen and OGG music patches, running in Wine
-Comment[de]=Die Völker (GOG) mit Widescreen- und OGG-Musik-Patch unter Wine
+Comment=Alien Nations (GOG) with widescreen and OGG music patches, running in $runner_name
+Comment[de]=Die Völker (GOG) mit Widescreen- und OGG-Musik-Patch unter $runner_name
 Exec="$launcher"
 Icon=$icon_value
 Terminal=false
@@ -437,6 +544,7 @@ fi
 cat >"$base/install-info.txt" <<EOF
 source=$source_dir
 mode=$([ "$link" = 1 ] && echo link || echo copy)
+runner=$runner
 repository=$repo
 installed=$(date -Iseconds)
 EOF
@@ -449,3 +557,9 @@ case ":$PATH:" in
   *) say "(Note: $bin_dir is not in your PATH.)" ;;
 esac
 say "Options: alien-nations --help"
+say ""
+say "Steam (optional, e.g. Steam Deck/Big Picture): add a non-Steam game with"
+say "  Target:         \"$game/Bin/AN-patched.exe\""
+say "  Start in:       \"$game/Bin/\""
+say "  Launch options: $launcher --steam %command%"
+say "and choose Proton or GE-Proton under Properties > Compatibility."

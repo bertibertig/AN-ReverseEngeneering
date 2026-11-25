@@ -85,12 +85,18 @@ the executable when Windows raises an unhandled exception, including the
 exception address, x86 registers, and a stack sample. The non-audio debug
 variant is `patches/AN-widescreen-debug-1920x1080.exe`.
 
-## Linux (Wine package)
+## Linux (Proton package)
 
-Alien Nations is closed source, so "Linux port" here means a reproducible
-Wine setup: an installer that builds the patched executable from your own
-GOG copy, a launcher, a desktop entry and an icon. Nothing is downloaded and
-no game file is part of this repository.
+Alien Nations is closed source, and a native Linux port is shelved as too
+much work (`notes/native-port.md`). On Linux the game runs through
+**Proton** (GE-Proton or Valve's Proton); plain Wine still works as a
+fallback. Every feature (widescreen, OGG music, crash logger) is a patch of
+the Windows executable or a Windows DLL, so it works the same on Windows,
+under Proton and under Wine.
+
+The installer builds the patched executable from your own GOG copy and sets
+up a launcher, a desktop entry and an icon. No game file is part of this
+repository.
 
 ```sh
 sh linux/install.sh --check                         # dependencies only
@@ -101,24 +107,30 @@ sh linux/install.sh --uninstall                     # remove (keeps savegames)
 
 What the installer does:
 
-- checks Wine, 32-bit (i386) Wine support, Wine's PulseAudio/PipeWire
-  driver and its libraries, python3, and clang/lld + Wine headers for the
-  DLL build; prints package names for Arch, Debian/Ubuntu and Fedora;
+- picks the runner: **Proton** when one is found (newest `GE-Proton*` in
+  Steam's `compatibilitytools.d`, else Valve's Proton from the Steam
+  library; `--proton DIR` chooses one), otherwise the system Wine
+  (`--runner wine` forces it);
+- with Proton it runs the game through `umu-run` (umu-launcher, Steam Linux
+  Runtime) when installed, otherwise through `proton run` directly. umu
+  downloads the Steam Linux Runtime on first use if it is not there yet;
+  the installer itself downloads nothing;
+- checks python3, the runner, and a DLL toolchain: clang + lld + Wine
+  headers, or **mingw-w64** (`i686-w64-mingw32-gcc`, no Wine needed);
+  prints package names for Arch, Debian/Ubuntu and Fedora;
 - verifies the GOG `AN.exe` (SHA-256) before changing anything;
 - copies the game to `~/.local/share/alien-nations/game` (`--link` symlinks
   it instead; the GOG folder is never modified);
 - builds `AN-patched.exe` (widescreen + OGG music) and
   `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`antrace.dll`
   from this repository (`--dll-dir DIR` uses prebuilt ones instead);
-- creates its own Wine prefix in `~/.local/share/alien-nations/prefix`: a
-  win32 prefix where Wine supports it, otherwise a 64-bit (WoW64) prefix –
-  current Arch Wine (11.x) is WoW64-only. Wine Mono/Gecko are disabled
-  (`mscoree`, `mshtml`), so no install prompt or download appears, and
-  `winemenubuilder` is disabled, so Wine adds no file associations or menu
-  entries of its own;
+- creates its own prefix, `~/.local/share/alien-nations/proton-prefix`
+  (Proton) or `.../prefix` (Wine; win32 where Wine supports it, otherwise
+  WoW64). Wine Mono/Gecko and `winemenubuilder` are disabled, so no install
+  prompt, file association or menu entry of Wine's own appears;
 - writes `C:\windows\AlienNations_usa.ini` with `HDDSearchPath` and
-  `CDSearchPath` pointing to the game copy (`Z:\...\`); the game creates
-  `savegames\an.cfg` itself on first start;
+  `CDSearchPath` pointing to the game copy (`Z:\...\`; the launcher rewrites
+  it on every start); the game creates `savegames\an.cfg` itself;
 - installs `~/.local/bin/alien-nations`,
   `~/.local/share/applications/alien-nations.desktop` and an icon extracted
   from the GOG `goggame-*.ico`.
@@ -126,18 +138,52 @@ What the installer does:
 Launcher options: `--debug` (crash logger + music trace, logs copied to
 `~/.local/share/alien-nations/logs`), `--desktop[=WxH]` (Wine virtual
 desktop, a fallback if the 16-bit 800x600 mode switch misbehaves),
-`--winecfg`. Defaults can be set in
+`--winecfg`, `--find-proton`. Defaults can be set in
 `~/.local/share/alien-nations/launcher.conf` (`AN_DESKTOP=1920x1080`,
-`AN_DEBUG=1`).
+`AN_DEBUG=1`, `AN_PROTON=/path/to/GE-Proton…`). If the Proton recorded at
+install time is removed (e.g. after a GE-Proton update), the launcher uses
+the newest one it finds.
 
-Uninstall removes only the prefix, the game copy, launcher, desktop entry and
-icon. Savegames are copied to `~/.local/share/alien-nations-savegames-DATE`
-first unless `--purge` is given.
+### Steam (Steam Deck, Big Picture)
+
+After installing, add a non-Steam game in Steam and set:
+
+| Field | Value |
+| --- | --- |
+| Target | `~/.local/share/alien-nations/game/Bin/AN-patched.exe` |
+| Start in | `~/.local/share/alien-nations/game/Bin/` |
+| Launch options | `~/.local/bin/alien-nations --steam %command%` |
+| Properties → Compatibility | Proton or GE-Proton |
+
+(Use full paths; the installer prints them.) Steam keeps its own prefix in
+`steamapps/compatdata/<id>`; `--steam` writes the game's search paths into
+it before Proton starts, also on the very first start. `--steam --debug
+%command%` runs the diagnostic build.
+
+Uninstall removes only the prefixes, the game copy, launcher, desktop entry
+and icon. Savegames are copied to
+`~/.local/share/alien-nations-savegames-DATE` first unless `--purge` is
+given.
 
 Optional, not done by the installer (third-party software, at your own
 choice): a DirectDraw wrapper such as cnc-ddraw can scale the game's
 fixed-size modes on high-resolution screens; install it into the prefix
 yourself if you want it.
+
+## Windows
+
+The same patches work on Windows 10/11. Build on Linux and copy to the game:
+
+```sh
+python3 tools/patch_widescreen.py --audio --output patches/AN-patched.exe
+sh tools/build_oggmm.sh            # patches/oggmm.dll
+```
+
+Copy `AN-patched.exe` and `oggmm.dll` into `Alien Nations\Bin` next to the
+GOG files (the original `AN.exe` stays untouched) and start `AN-patched.exe`.
+The DLLs build with clang + Wine headers (imports only kernel32, user32,
+winmm) or with mingw-w64 (`AN_DLL_TOOLCHAIN=mingw`, additionally uses the
+Universal C Runtime that ships with Windows 10/11).
 
 ## Self-tests
 
@@ -147,7 +193,15 @@ sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
 sh tools/test_oggmm.sh --volume  # measures the music volume scaling
 sh tools/test_anhook.sh          # reimplemented functions vs. original code
 sh tools/test_anhook.sh --game   # anhook.dll in the running game (Xvfb, silent)
+sh tools/test_proton.sh          # Proton: menu -> first mission, music check (silent)
 ```
+
+`tools/test_proton.sh` runs the widescreen + OGG build under Proton on a
+private 800x600 Xvfb display, clicks through to the first tutorial mission,
+records the game's audio from a private null sink and identifies the music
+by cross-correlation with the OGG files (menu = Track02, mission = Track03;
+needs ffmpeg and numpy). It fails on a crash or on wrong/missing music.
+`--variant original|widescreen` and `--start menu` narrow problems down.
 
 `tools/test_oggmm.sh` plays into a temporary PulseAudio/PipeWire null sink,
 so the tests are silent; `AN_TEST_AUDIBLE=1` uses the normal output.
@@ -156,7 +210,10 @@ The code caves of all patches lie in the zero padding behind the end of
 `.text`. The patchers extend the `.text` VirtualSize so the Windows loader
 maps them (Wine maps the whole page anyway, which hid this until now).
 
-## Native port (proof of concept)
+## Native port (shelved)
+
+A native Linux port was judged too much work (2026-11-25); the focus is on
+features and Proton. The study and the hook DLL stay for reference.
 
 `notes/native-port.md` is the feasibility study for a native Linux port
 (inventory, architecture map, options, roadmap, risks). The first step is

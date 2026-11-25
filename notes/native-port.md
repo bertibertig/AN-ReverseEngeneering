@@ -1,5 +1,10 @@
 # Native Linux port: feasibility study
 
+> **Shelved (2026-11-25):** judged too much work. The project focuses on
+> features (patches/DLLs that work on Windows, Proton and Wine) and on
+> running the game through Proton; see the README. This study and
+> `native/` stay as reference.
+
 Target: `Alien Nations/Bin/AN.exe`, GOG release of Alien Nations / Die Völker,
 PE32 i386, SHA-256 `d58e6b895944915cd6f8ced82f70f7c516f07ac92d567b369afe4982b6d5e060`.
 Status: 2026-11-25. All numbers come from Ghidra 12.1.2 (default

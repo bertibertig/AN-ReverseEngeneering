@@ -2,21 +2,25 @@
 # Launcher for Alien Nations installed by linux/install.sh.
 #
 #   alien-nations [--debug] [--desktop[=WIDTHxHEIGHT] | --no-desktop] [--winecfg]
+#   alien-nations --steam [--debug] %command%     (Steam launch option)
+#   alien-nations --find-proton                   (print the Proton to use)
 #
+# Runner (Proton or Wine) is chosen at install time ($base/runner.conf).
 # Settings can be made permanent in ~/.local/share/alien-nations/launcher.conf:
 #   AN_DESKTOP=1920x1080   # always use a Wine virtual desktop of this size
 #   AN_DEBUG=1             # always start the debug variant
+#   AN_PROTON=/path/to/GE-Proton...   # use this Proton instead of the newest
 set -eu
 
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 base="$data_home/alien-nations"
 game="$base/game"
 logs="$base/logs"
-prefix="$base/prefix"
 
 usage() {
   cat <<'EOF'
 Usage: alien-nations [options]
+       alien-nations --steam [--debug] %command%
 
   --debug                 Start the diagnostic build: writes AN-crash.log on a
                           crash and AN-oggmm.log (music/MCI trace); both are
@@ -25,21 +29,72 @@ Usage: alien-nations [options]
                           1920x1080). Use this if switching to the game's
                           16-bit 800x600 mode misbehaves on your desktop.
   --no-desktop            Run without a virtual desktop (default).
-  --winecfg               Open winecfg for the game's Wine prefix.
+  --winecfg               Open winecfg for the game's prefix.
+  --steam                 Steam launch option for a non-Steam game entry
+                          (target AN-patched.exe, Proton as compatibility
+                          tool): writes the game's search paths into Steam's
+                          prefix, then runs %command%.
+  --find-proton           Print the Proton installation that would be used.
   -h, --help              Show this help.
 
 Logs: ~/.local/share/alien-nations/logs
 EOF
 }
 
+# Newest Proton: GE-Proton/other tools in compatibilitytools.d first, then
+# Valve's Proton from the Steam library. Prints its directory.
+find_proton() {
+  if [ -n "${AN_PROTON:-}" ] && [ -f "$AN_PROTON/proton" ]; then
+    printf '%s\n' "$AN_PROTON"
+    return 0
+  fi
+  for root in "$data_home/Steam" "$HOME/.steam/root" "$HOME/.steam/steam" \
+              "$HOME/.var/app/com.valvesoftware.Steam/data/Steam"; do
+    [ -d "$root" ] || continue
+    found="$(ls -d "$root"/compatibilitytools.d/GE-Proton* 2>/dev/null | sort -V | tail -n 1)"
+    if [ -n "$found" ] && [ -f "$found/proton" ]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  done
+  for root in "$data_home/Steam" "$HOME/.steam/root" "$HOME/.steam/steam" \
+              "$HOME/.var/app/com.valvesoftware.Steam/data/Steam"; do
+    [ -d "$root/steamapps/common" ] || continue
+    found="$(ls -d "$root"/steamapps/common/Proton\ [0-9]* 2>/dev/null | sort -V | tail -n 1)"
+    for candidate in "$found" "$root/steamapps/common/Proton - Experimental"; do
+      if [ -n "$candidate" ] && [ -f "$candidate/proton" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+# Writes C:\windows\AlienNations_usa.ini (the game refuses to start without
+# it) into the given drive_c/windows directory.
+write_ini() {
+  mkdir -p "$1"
+  path="Z:$(printf '%s' "$game" | tr '/' '\\')\\"
+  printf '[SearchPaths]\r\nHDDSearchPath=%s\r\nCDSearchPath=%s\r\n' "$path" "$path" \
+    >"$1/AlienNations_usa.ini"
+}
+
+AN_RUNNER=wine
+AN_PROTON=""
 AN_DESKTOP=""
 AN_DEBUG=0
+if [ -f "$base/runner.conf" ]; then
+  # shellcheck disable=SC1091
+  . "$base/runner.conf"
+fi
 if [ -f "$base/launcher.conf" ]; then
   # shellcheck disable=SC1091
   . "$base/launcher.conf"
 fi
 
 run_winecfg=0
+steam=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --debug) AN_DEBUG=1 ;;
@@ -47,29 +102,94 @@ while [ $# -gt 0 ]; do
     --desktop=*) AN_DESKTOP="${1#--desktop=}" ;;
     --no-desktop) AN_DESKTOP="" ;;
     --winecfg) run_winecfg=1 ;;
+    --steam) steam=1 ;;
+    --find-proton) find_proton; exit $? ;;
     -h|--help) usage; exit 0 ;;
-    *) usage >&2; echo "unknown option: $1" >&2; exit 2 ;;
+    --) shift; break ;;
+    -*) usage >&2; echo "unknown option: $1" >&2; exit 2 ;;
+    *) break ;;
   esac
   shift
 done
 
-if [ ! -f "$game/Bin/AN-patched.exe" ] || [ ! -d "$prefix/drive_c" ]; then
+if [ ! -f "$game/Bin/AN-patched.exe" ]; then
   echo "Alien Nations is not installed. Run linux/install.sh from the repository first." >&2
   exit 1
 fi
+
+# ---- Steam: launch option "alien-nations --steam %command%" ----
+if [ "$steam" = 1 ]; then
+  [ $# -gt 0 ] || { echo "--steam needs Steam's %command% after it" >&2; exit 2; }
+  if [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
+    # Proton creates the prefix after this point on the first start; files
+    # written here survive its setup.
+    write_ini "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows"
+  else
+    echo "warning: STEAM_COMPAT_DATA_PATH is not set; select Proton as compatibility tool" >&2
+  fi
+  if [ "$AN_DEBUG" = 1 ]; then
+    export AN_OGGMM_TRACE=1
+    rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log"
+    # Swap the EXE in Steam's command line for the diagnostic build.
+    for arg in "$@"; do
+      shift
+      case "$arg" in
+        *AN-patched.exe) arg="${arg%AN-patched.exe}AN-patched-debug.exe" ;;
+      esac
+      set -- "$@" "$arg"
+    done
+  fi
+  exec "$@"
+fi
+
+[ $# -eq 0 ] || { usage >&2; echo "unexpected argument: $1" >&2; exit 2; }
 case "$AN_DESKTOP" in
   ""|[0-9]*x[0-9]*) ;;
   *) echo "invalid desktop size: $AN_DESKTOP (expected WIDTHxHEIGHT)" >&2; exit 2 ;;
 esac
 
-export WINEPREFIX="$prefix"
 # Wine Mono/Gecko are not needed by the game; keep Wine from offering them,
 # and keep winemenubuilder from adding menu entries/file associations.
 export WINEDLLOVERRIDES="mscoree=;mshtml=;winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 export WINEDEBUG="${WINEDEBUG:--all}"
 
+if [ "$AN_RUNNER" = proton ]; then
+  prefix="$base/proton-prefix"
+  proton="$(find_proton)" || {
+    echo "No Proton found (set AN_PROTON in $base/launcher.conf or install GE-Proton)." >&2
+    exit 1
+  }
+  export WINEPREFIX="$prefix"
+  # Prefix layout shared by umu-run and a plain "proton run": $prefix is the
+  # Wine prefix itself and $prefix/pfx points back to it.
+  [ -e "$prefix/pfx" ] || ln -s . "$prefix/pfx"
+  run_win() {
+    if command -v umu-run >/dev/null 2>&1; then
+      GAMEID="${GAMEID:-umu-0}" PROTONPATH="$proton" umu-run "$@"
+    else
+      steam_root="$HOME/.steam/root"
+      [ -d "$steam_root" ] || steam_root="$data_home/Steam"
+      STEAM_COMPAT_DATA_PATH="$prefix" \
+      STEAM_COMPAT_CLIENT_INSTALL_PATH="${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$steam_root}" \
+        "$proton/proton" waitforexitandrun "$@"
+    fi
+  }
+  runner_version="$(cat "$proton/version" 2>/dev/null || true) $(basename "$proton")"
+else
+  prefix="$base/prefix"
+  export WINEPREFIX="$prefix"
+  run_win() { wine "$@"; }
+  runner_version="$(wine --version 2>/dev/null || echo wine)"
+fi
+[ -d "$prefix/drive_c/windows" ] || {
+  echo "The game's prefix is missing ($prefix). Run linux/install.sh again." >&2
+  exit 1
+}
+write_ini "$prefix/drive_c/windows"
+
 if [ "$run_winecfg" = 1 ]; then
-  exec wine winecfg
+  run_win winecfg
+  exit $?
 fi
 
 mkdir -p "$logs"
@@ -90,24 +210,36 @@ fi
 cd "$game/Bin"
 {
   echo "# Alien Nations $(date -Iseconds)"
-  echo "# $(wine --version 2>/dev/null || echo wine) prefix=$WINEPREFIX exe=$exe desktop=${AN_DESKTOP:-off}"
+  echo "# runner=$AN_RUNNER $runner_version prefix=$WINEPREFIX exe=$exe desktop=${AN_DESKTOP:-off}"
 } >"$log"
 
 # Virtual desktop: Wine 11 no longer starts a program through
-# "explorer /desktop=...", so set the prefix's default desktop instead
-# (the same setting winecfg writes) and clear it again when it is off.
-explorer_key='HKCU\Software\Wine\Explorer'
-if [ -n "$AN_DESKTOP" ]; then
-  wine reg add "$explorer_key" /v Desktop /d AlienNations /f >>"$log" 2>&1
-  wine reg add "$explorer_key\\Desktops" /v AlienNations /d "$AN_DESKTOP" /f >>"$log" 2>&1
-else
-  wine reg delete "$explorer_key" /v Desktop /f >/dev/null 2>&1 || true
+# "explorer /desktop=...", so set the prefix's default desktop instead (the
+# same setting winecfg writes) and clear it again when it is off. One
+# regedit call, and only when the setting changed (each Proton start of a
+# helper takes a few seconds).
+state_file="$prefix/.an-desktop"
+current="$(cat "$state_file" 2>/dev/null || true)"
+if [ "$current" != "${AN_DESKTOP:-off}" ]; then
+  reg_file="$prefix/drive_c/an-desktop.reg"
+  if [ -n "$AN_DESKTOP" ]; then
+    printf 'REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Explorer]\r\n"Desktop"="AlienNations"\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Explorer\\Desktops]\r\n"AlienNations"="%s"\r\n' \
+      "$AN_DESKTOP" >"$reg_file"
+  else
+    printf 'REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Wine\\Explorer]\r\n"Desktop"=-\r\n' >"$reg_file"
+  fi
+  if run_win regedit /S 'C:\an-desktop.reg' >>"$log" 2>&1; then
+    printf '%s\n' "${AN_DESKTOP:-off}" >"$state_file"
+  fi
+  rm -f -- "$reg_file"
 fi
 
 status=0
-wine "$exe" >>"$log" 2>&1 || status=$?
-# The game may leave helper processes behind; wait for the prefix to idle.
-wineserver -w 2>/dev/null || true
+run_win "$exe" >>"$log" 2>&1 || status=$?
+if [ "$AN_RUNNER" = wine ]; then
+  # The game may leave helper processes behind; wait for the prefix to idle.
+  wineserver -w 2>/dev/null || true
+fi
 
 if [ "$AN_DEBUG" = 1 ]; then
   for file in AN-crash.log AN-oggmm.log; do
