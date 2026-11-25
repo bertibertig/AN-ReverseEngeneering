@@ -266,6 +266,23 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
   --cue CD01.cue`. See `notes/gold.md`, also for the CD check of 3.03.
 - `sh tools/make_package.sh` writes packages with prebuilt DLLs to `dist/`.
 
+## CI and releases
+
+- `.github/workflows/build.yml` runs on every push to main and every pull
+  request. It checks the Python, shell and PowerShell scripts and
+  `edits.json`, builds both packages with mingw-w64 (kept as a workflow
+  artifact) and runs `tools/test_annet.sh` under Wine in an Arch container.
+  The other tests need game files and stay local.
+- `sh tools/release.sh 1.0` checks that main is clean and pushed, builds
+  the packages, drafts release notes from the commits since the last tag
+  (opened in `$EDITOR`; `--notes FILE` to pass your own), then creates and
+  pushes the annotated tag `v1.0`. `--dry-run` stops before the tag.
+- `.github/workflows/release.yml` runs on the tag. It builds
+  `alien-nations-patch-v1.0-{windows.zip,linux.tar.gz}` with a VERSION file
+  and `SHA256SUMS`, then publishes the GitHub release with the tag message
+  as notes. A tag like `v1.1-rc1` becomes a pre-release; any other is
+  marked latest.
+
 ## Native port (shelved)
 
 A native Linux port was judged too much work (2026-11-25); the focus is on

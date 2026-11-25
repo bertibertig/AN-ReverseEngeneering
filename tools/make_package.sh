@@ -2,6 +2,7 @@
 # Builds the patch packages for players (no game file inside):
 #   dist/alien-nations-patch-windows.zip   patch.ps1, edits.json, dll/
 #   dist/alien-nations-patch-linux.tar.gz  patch.sh, tools/, common/, dll/
+# Both contain a VERSION file (AN_VERSION, else git describe).
 # The DLLs are built with mingw-w64 unless AN_DLL_TOOLCHAIN says otherwise.
 set -eu
 
@@ -24,6 +25,11 @@ mkdir -p "$lin/tools" "$lin/common"
 cp -R "$work/dll" linux/patch.sh linux/alien-nations "$lin/"
 cp tools/patch_resolution.py tools/patch_widescreen.py tools/extract_cd_music.py "$lin/tools/"
 cp common/addresses.h "$lin/common/"
+
+# VERSION in both packages: AN_VERSION (set by the release workflow), else git.
+version="${AN_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo unknown)}"
+printf '%s\n' "$version" >"$win/VERSION"
+printf '%s\n' "$version" >"$lin/VERSION"
 
 rm -f dist/alien-nations-patch-windows.zip dist/alien-nations-patch-linux.tar.gz
 python3 -c 'import shutil,sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2], sys.argv[3])' \

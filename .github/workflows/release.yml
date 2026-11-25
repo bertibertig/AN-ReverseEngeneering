@@ -1,0 +1,69 @@
+# Release CI: a pushed tag vX.Y[.Z][-suffix] builds the patch packages and
+# publishes them as a GitHub release. The release notes are the message of
+# the annotated tag (tools/release.sh writes it). Tags with a suffix
+# (v1.2-rc1) become pre-releases; all others are marked as latest.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build and publish
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Check tag
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$' ||
+            { echo "tag $TAG is not vX.Y[.Z][-suffix]"; exit 1; }
+          # actions/checkout turns annotated tags into lightweight ones; fetch it again.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686
+
+      - name: Build packages
+        run: |
+          AN_VERSION="$TAG" sh tools/make_package.sh
+          cd dist
+          mv alien-nations-patch-windows.zip "alien-nations-patch-$TAG-windows.zip"
+          mv alien-nations-patch-linux.tar.gz "alien-nations-patch-$TAG-linux.tar.gz"
+          sha256sum alien-nations-patch-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Release notes
+        run: |
+          if [ "$(git cat-file -t "$TAG")" = tag ]; then
+            git tag -l --format='%(contents:body)' "$TAG" > notes.md
+          fi
+          [ -s notes.md ] || git log --format='- %s' "$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || git rev-list --max-parents=0 HEAD)..$TAG" > notes.md
+          cat notes.md
+
+      - name: Publish
+        run: |
+          case "$TAG" in *-*) flags=--prerelease ;; *) flags=--latest ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md $flags
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "Alien Nations patch $TAG" \
+              --notes-file notes.md $flags
+          fi

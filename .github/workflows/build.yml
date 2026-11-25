@@ -1,0 +1,76 @@
+# Build pipeline: every push to main and every pull request.
+# Builds the patch packages (no game file inside), checks the scripts and
+# runs the tests that need no game files (annet under Wine).
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Packages (mingw-w64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 shellcheck
+
+      - name: Check Python sources
+        run: python3 -m py_compile tools/*.py
+
+      - name: Check shell scripts
+        run: |
+          for f in tools/*.sh linux/*.sh linux/alien-nations; do sh -n "$f"; done
+          # -s sh: sourced helpers have no shebang; SC1087: "$ico[0]" is ImageMagick syntax.
+          shellcheck -S error -s sh -e SC1087 tools/*.sh linux/*.sh linux/alien-nations
+
+      - name: Check PowerShell script
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/windows/patch.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
+
+      - name: Check edits.json
+        run: python3 -c 'import json; json.load(open("common/edits.json"))'
+
+      - name: Build packages
+        run: |
+          export AN_VERSION="$(git describe --tags --always --dirty)"
+          sh tools/make_package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alien-nations-patch-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+
+  test-annet:
+    name: annet test (Wine)
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install clang, lld and Wine
+        run: |
+          sed -i '/^#\[multilib\]/{N;s/^#//gm}' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed clang lld wine lib32-glibc git
+
+      - uses: actions/checkout@v4
+
+      - name: Run annet test
+        run: AN_DLL_TOOLCHAIN=clang sh tools/test_annet.sh
