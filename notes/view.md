@@ -28,8 +28,8 @@ hooks or none.
   cave draws every panel above 600 rows in parts, and the sprite name is chosen
   by panel height (`0x004b3878`), not by screen width.
 
-Steps: zoom 100, 115, 130, 150, 175, 200 % (map view at least 640x480); UI
-100, 125, 150, 175, 200 % (panel at least 600 rows). Active only above
+Steps: zoom 100, 115, 130, 150, 175, 200, 250, 300 % (map view at least 640x480); UI
+100, 125, 150, 175, 200, 250, 300 % (panel at least 600 rows). Active only above
 800x600; menus stay 800x600. Saved in `savegames\an-view.ini`, `[View]`
 `Zoom`/`UIScale`.
 

@@ -17,7 +17,7 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 
 ## Auflösung (`tools/patch_resolution.py`, Commit b3d7cc5)
 
-- [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1680×1050 → 1920×1080 → 1920×1200 → 800×600 (Win / Wine / Proton)
+- [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1280×720 → 1680×1050 → 1920×1080 → 1920×1200 → 2560×1440 → 3840×2160 → 800×600 (Win / Wine / Proton)
 - [ ] Beschriftung zeigt „1920x1080“ vollständig, auch beim Öffnen der Grafikeinstellungen (Commit e9b5d7e)
       — Proton (headless, 2026-11-25): ok
 

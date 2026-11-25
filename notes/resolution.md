@@ -119,3 +119,11 @@ needed: 156+126 at 1050, 156+156 at 1080, 156+156+120 at 1200 rows.
 
 Windows itself is untested, including whether its DirectDraw offers the added
 modes at 16 bit. Multiplayer at 1920x1080 is untested.
+
+## 1280x720, 2560x1440 and 3840x2160 (2026-11-25)
+
+Added to `MODES` only. Run under Proton (Xvfb) for 130 s each into the first
+tutorial mission, 3840x2160 also with UI scale and zoom 300 %: the panel reaches
+the bottom without seams. At 100 % more than the whole first map is visible at
+3840x2160, and the panel is tiny; use `anvid.dll`. Speed was not measured on a
+real display.

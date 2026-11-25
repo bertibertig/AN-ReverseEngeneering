@@ -97,7 +97,7 @@ width, height = (int(v) for v in mode.split("x"))
 data = bytearray(open(path, "rb").read())
 # load_display_config (0x0040db20) reads width (0x4af3a4) and height
 # (0x4af3a8) as consecutive 32-bit values, followed by one more 4-byte field.
-modes = [(800, 600), (1024, 768), (1680, 1050), (1920, 1080), (1920, 1200)]
+modes = [(800, 600), (1024, 768), (1280, 720), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440), (3840, 2160)]
 hits = [i for i in range(len(data) - 7) if struct.unpack_from("<II", data, i) in modes]
 if len(hits) != 1:
     sys.exit(f"cannot locate the resolution in an.cfg ({len(hits)} candidates)")

@@ -41,8 +41,8 @@ enum { PANEL = 192, PANEL_MIN_HEIGHT = 600, MAP_MIN_WIDTH = 640, MAP_MIN_HEIGHT 
 #define SIDE_PANEL PTR(0x004b56a0)
 #define TILE_SIZE I32(0x004afb54) /* 16.16, the game's own zoom */
 
-static const int g_zoom_steps[] = { 100, 115, 130, 150, 175, 200 };
-static const int g_ui_steps[] = { 100, 125, 150, 175, 200 };
+static const int g_zoom_steps[] = { 100, 115, 130, 150, 175, 200, 250, 300 };
+static const int g_ui_steps[] = { 100, 125, 150, 175, 200, 250, 300 };
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static char g_ini[MAX_PATH];
@@ -630,8 +630,8 @@ static void load_settings(void) {
             break;
         }
     }
-    g_wanted_zoom = imax(100, imin(200, GetPrivateProfileIntA("View", "Zoom", 100, g_ini)));
-    g_wanted_ui = imax(100, imin(200, GetPrivateProfileIntA("View", "UIScale", 100, g_ini)));
+    g_wanted_zoom = imax(100, imin(300, GetPrivateProfileIntA("View", "Zoom", 100, g_ini)));
+    g_wanted_ui = imax(100, imin(300, GetPrivateProfileIntA("View", "UIScale", 100, g_ini)));
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {

@@ -41,7 +41,8 @@ python3 tools/patch_resolution.py
 ```
 
 This writes `patches/AN-resolution-1920x1080.exe` and adds the resolution
-cycle `800x600 -> 1024x768 -> 1680x1050 -> 1920x1080 -> 1920x1200 -> 800x600`
+cycle `800x600 -> 1024x768 -> 1280x720 -> 1680x1050 -> 1920x1080 -> 1920x1200 ->
+2560x1440 -> 3840x2160 -> 800x600`
 (modes the display does not have are skipped). The patcher validates the
 input SHA-256 and the patch-site bytes, refuses to patch a different
 executable build, and refuses to overwrite the source executable. See
@@ -83,9 +84,9 @@ python3 tools/patch_widescreen.py --view --audio
 
 | Control (in a running game, above 800x600) | Effect |
 | --- | --- |
-| Mouse wheel over the map | zoom, 100-200 % beyond the game's own closest step |
+| Mouse wheel over the map | zoom, 100-300 % beyond the game's own closest step |
 | Ctrl + Page Up / Page Down | zoom |
-| Ctrl + wheel, Ctrl + plus / minus | UI scale 100-200 % |
+| Ctrl + wheel, Ctrl + plus / minus | UI scale 100-300 % |
 
 Both are limited by the resolution and saved in `savegames\an-view.ini`. See
 `notes/view.md` for details and limits.

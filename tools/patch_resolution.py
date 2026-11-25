@@ -2,7 +2,8 @@
 """Create a non-destructive AN.exe resolution-toggle patch.
 
 The original game cycles between 800x600 and 1024x768 in the routine at
-0x0042b0f0. This patch adds 1680x1050, 1920x1080 and 1920x1200 (MODES). It
+0x0042b0f0. This patch adds 16:9 and 16:10
+modes from 1280x720 to 3840x2160 (MODES). It
 writes a small replacement routine into unused zero-filled .text padding and
 redirects the original routine entry there.
 """
@@ -29,7 +30,9 @@ EXPECTED_LABEL_SITE = bytes.fromhex("81 3d a4 f3 4a 00 20 03 00 00")
 # Cycle order. The first two are the game's own modes and keep their labels;
 # the others are only offered if the display has them. Two modes share the
 # width 1920, so a mode is always identified by width and height.
-MODES = ((800, 600), (1024, 768), (1680, 1050), (1920, 1080), (1920, 1200))
+MODES = (
+    (800, 600), (1024, 768), (1280, 720), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440), (3840, 2160),
+)
 ORIGINAL_MODES = 2
 MODE_ENTRY_SIZE = 16  # dword height<<16 | width, then the label
 # The option's text box cuts "1920 x 1080" off on the left.
