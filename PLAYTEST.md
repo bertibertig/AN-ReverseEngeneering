@@ -152,7 +152,7 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
 - [ ] Einzelspieler mit `--net` unverändert
       — Proton (headless, 2026-11-25): Tutorial 90 s ok
 
-## Sechs Spieler, gleiche Völker, 1024er-Karten (`net/players.c`, nur GOG; Commit 749f040, Rest noch nicht committet)
+## Sechs Spieler, gleiche Völker, 1024er-Karten (`net/players.c`, nur GOG; Commits 749f040, 632b912)
 
 - [ ] Lobby mit 6 Spielern, jedes Volk zweimal; alle starten an getrennten Orten (Win / Proton)
       — Proton (headless, 2026-11-25): 6 Instanzen, 10 bzw. 11 Startplätze, Gelände überall gleich
