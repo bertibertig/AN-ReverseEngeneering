@@ -26,6 +26,14 @@ LABEL_CONTINUE_VA = 0x0042B186
 EXPECTED_LABEL_SITE = bytes.fromhex("81 3d a4 f3 4a 00 20")
 LABEL_HELPER_OFFSET = 0
 
+# The option's text box cuts "1920 x 1080" off on the left.
+MODE_LABEL = b"1920x1080\x00"
+# The graphics settings screen picks the label it opens with separately.
+INITIAL_LABEL_CAVE_VA = 0x004A4A00
+INITIAL_LABEL_SITE_VA = 0x0042B644
+INITIAL_LABEL_NEXT_VA = 0x0042B649
+INITIAL_LABEL_DONE_VA = 0x0042B66F
+
 EXPECTED_SITE = bytes.fromhex("a1 a4 f3 4a 00")
 DEFAULT_SOURCE = Path("Alien Nations/Bin/AN.exe")
 
@@ -255,7 +263,7 @@ def build_routine() -> bytes:
 
     helper_label("label_string")
     string_va = CAVE_VA + LABEL_HELPER_OFFSET + len(helper)
-    helper.extend(b"1920 x 1080\x00")
+    helper.extend(MODE_LABEL)
     struct.pack_into("<I", helper, string_fixup, string_va)
 
     for offset, size, target in helper_fixups:
@@ -398,6 +406,15 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     return bytes(code), helpers
 
 
+def build_initial_label() -> bytes:
+    code = bytearray(EXPECTED_SITE)  # mov eax, [0x4af3a4]
+    code += bytes.fromhex("3d 80 07 00 00 74 05")  # cmp eax, 1920; je +5
+    code += b"\xe9" + rel32(INITIAL_LABEL_CAVE_VA + len(code), 5, INITIAL_LABEL_NEXT_VA)
+    code += b"\xbf" + struct.pack("<I", INITIAL_LABEL_CAVE_VA + len(code) + 10)  # mov edi, label
+    code += b"\xe9" + rel32(INITIAL_LABEL_CAVE_VA + len(code), 5, INITIAL_LABEL_DONE_VA)
+    return bytes(code) + MODE_LABEL
+
+
 # The option callback toggles "resolution changed" (0x4b3b37). With three
 # modes two clicks can end on a different mode with the flag cleared
 # (1024 -> 1920 -> 800: the menu return did not rebuild the layout), so set
@@ -411,6 +428,7 @@ def resolution_edits() -> list[tuple[int, bytes, bytes, str]]:
     """Every code edit of the resolution patch: (va, original, patched, description)."""
 
     routine = build_routine()
+    initial_label = build_initial_label()
     panel, name_helpers = build_panel_routine()
     edits = [
         (CAVE_VA, bytes(len(routine)), routine, "resolution cave"),
@@ -418,6 +436,9 @@ def resolution_edits() -> list[tuple[int, bytes, bytes, str]]:
         (PATCH_SITE_VA, EXPECTED_SITE, b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA), "resolution routine"),
         (LABEL_PATCH_SITE_VA, EXPECTED_LABEL_SITE,
          b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90", "resolution label"),
+        (INITIAL_LABEL_CAVE_VA, bytes(len(initial_label)), initial_label, "initial label cave"),
+        (INITIAL_LABEL_SITE_VA, EXPECTED_SITE,
+         b"\xe9" + rel32(INITIAL_LABEL_SITE_VA, 5, INITIAL_LABEL_CAVE_VA), "initial label"),
         (CHANGED_FLAG_SITE_VA, EXPECTED_CHANGED_FLAG_SITE, CHANGED_FLAG_PATCH, "resolution-changed flag"),
         (PANEL_DRAW_SITE_VA, EXPECTED_PANEL_DRAW_SITE,
          (b"\xe9" + rel32(PANEL_DRAW_SITE_VA, 5, PANEL_CAVE_VA)).ljust(len(EXPECTED_PANEL_DRAW_SITE), b"\x90"),
