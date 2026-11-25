@@ -126,7 +126,7 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
 - [ ] `--variant ogg` ohne `anvid.dll`: Seitenleiste wie vorher
       — Proton (headless, 2026-11-25): 1920×1080 und Musik ok
 
-## Mehrspieler über TCP (`net/annet.c`, `--net`, noch nicht committet)
+## Mehrspieler über TCP (`net/annet.c`, `--net`, Commit 7423872)
 
 - [ ] Zwei Rechner im LAN: Verbindung „TCP/IP Verbindung“, Spiel erscheint ohne „Suchen“ in der Liste mit „(1/2)“ (Win↔Win, Win↔Proton, Proton↔Proton)
       — Proton (headless, 2026-11-25): 2 und 3 Instanzen auf einem Rechner ok; getrennte Netzwerk-Namespaces nur mit Testprogramm ok
