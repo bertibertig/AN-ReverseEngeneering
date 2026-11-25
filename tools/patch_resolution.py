@@ -188,6 +188,7 @@ def build_routine() -> bytes:
     short_jump(0x74, "mode_1024")
     emit(bytes.fromhex("3d 00 04 00 00"))
     short_jump(0x74, "mode_1920")
+    label("mode_800")
     emit(bytes.fromhex("be 20 03 00 00 bf 58 02 00 00"))
     short_jump(0xeb, "mode_check")
 
@@ -195,7 +196,34 @@ def build_routine() -> bytes:
     emit(bytes.fromhex("be 00 04 00 00 bf 00 03 00 00"))
     short_jump(0xeb, "mode_check")
 
+    # The game's own check (MODE_SELECTOR_VA) always succeeds because it falls
+    # back to the default device, so look for 1920x1080 with 15/16 bit in the
+    # enumerated modes; without it, wrap around to 800x600. Device: next at
+    # +0, mode list at +0x344. Mode: next at +0, width/height/depth words at
+    # +0xa8/+0xaa/+0xac.
     label("mode_1920")
+    emit(bytes.fromhex("a1 08 57 4b 00"))  # mov eax, [0x4b5708]
+    label("device")
+    emit(bytes.fromhex("85 c0"))
+    short_jump(0x74, "mode_800")
+    emit(bytes.fromhex("8b 88 44 03 00 00"))  # mov ecx, [eax+0x344]
+    label("mode")
+    emit(bytes.fromhex("85 c9"))
+    short_jump(0x74, "next_device")
+    emit(bytes.fromhex("81 b9 a8 00 00 00 80 07 38 04"))  # cmp dword [ecx+0xa8], 1080<<16 | 1920
+    short_jump(0x75, "next_mode")
+    emit(bytes.fromhex("66 83 b9 ac 00 00 00 10"))  # cmp word [ecx+0xac], 16
+    short_jump(0x74, "found_1920")
+    emit(bytes.fromhex("66 83 b9 ac 00 00 00 0f"))
+    short_jump(0x74, "found_1920")
+    label("next_mode")
+    emit(bytes.fromhex("8b 09"))
+    short_jump(0xEB, "mode")
+    label("next_device")
+    emit(bytes.fromhex("8b 00"))
+    short_jump(0xEB, "device")
+
+    label("found_1920")
     emit(bytes.fromhex("be 80 07 00 00 bf 38 04 00 00"))
 
     label("mode_check")
@@ -203,14 +231,6 @@ def build_routine() -> bytes:
     call_va = CAVE_VA + len(code)
     emit(b"\xe8" + rel32(call_va, 5, MODE_SELECTOR_VA))
     emit(bytes.fromhex("83 c4 08"))
-    # A display without 1920 must not get stuck at 1024: wrap around to 800.
-    emit(bytes.fromhex("84 c0"))  # test al, al
-    short_jump(0x75, "done")
-    emit(bytes.fromhex("81 fe 80 07 00 00"))  # cmp esi, 1920
-    short_jump(0x75, "done")
-    emit(bytes.fromhex("be 20 03 00 00 bf 58 02 00 00"))
-    short_jump(0xEB, "mode_check")
-    label("done")
     jump_va = CAVE_VA + len(code)
     emit(b"\xe9" + rel32(jump_va, 5, CONTINUE_VA))
 

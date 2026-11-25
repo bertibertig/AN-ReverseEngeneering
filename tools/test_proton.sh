@@ -181,13 +181,16 @@ print(round((w - 800 * s) / 2 + x * s), round((h - 600 * s) / 2 + y * s))" "$scr
     sleep 6;  click 518 480        # OK in the briefing
   fi
   # Extra clicks in screen pixels after the start sequence, for mouse tests:
-  # AN_TEST_CLICKS="x,y x,y ..." (one every 6 s, screenshot click-N.png
+  # AN_TEST_CLICKS="x,y x,y key:Return ..." (one every 6 s, screenshot click-N.png
   # 3 s after each).
   if [ -n "${AN_TEST_CLICKS:-}" ]; then
     sleep 15
     n=1
     for pos in $AN_TEST_CLICKS; do
-      xdotool mousemove "${pos%,*}" "${pos#*,}" click 1 2>/dev/null || true
+      case "$pos" in
+        key:*) xdotool key "${pos#key:}" 2>/dev/null || true ;;
+        *) xdotool mousemove "${pos%,*}" "${pos#*,}" click 1 2>/dev/null || true ;;
+      esac
       sleep 3; import -window root "$run_dir/click-$n.png" 2>/dev/null || true
       sleep 3; n=$((n + 1))
     done
