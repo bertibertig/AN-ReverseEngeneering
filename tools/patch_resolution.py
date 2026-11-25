@@ -326,16 +326,18 @@ MODE_SWITCH_SITES = (
 # Side panel art. The panel (192 x screen height, class 0x004a61c8) loads the
 # sprite "INTERFACE%d" % width, and interface.gd only has INTERFACE800 and
 # INTERFACE1024 (192x600 and 192x768). For wider modes the name falls back to
-# 1024, and the panel's draw method paints the 768-pixel sprite twice: the
-# upper part at the top and the lower part against the bottom edge, joined at
-# PANEL_SPLIT (a row of the stone wall where the seam is least visible). The
-# draw call takes a destination and a source rectangle and stretches between
-# them, so both always have the same size. The lower part starts at sprite row
-# PANEL_SPLIT - (height - 768), which is stone wall up to height 1120.
+# 1024, and the panel's draw method paints the 768-pixel sprite in three parts:
+# rows 0..SPLIT, then half of the missing height repeated from just above
+# SPLIT, then the rest of the sprite starting at the same row, so it ends at the
+# bottom edge. The draw call takes a destination and a source rectangle and
+# stretches between them, so both always have the same size. The repeated rows
+# (447..603 at height 1080) are plain wall, tree trunk or spider web in the art
+# of all three races; a single repetition of 312 rows would cut into the
+# Amazons' branches.
 PANEL_CAVE_VA = 0x004A4800
 PANEL_SPRITE_WIDTH = 1024
 PANEL_SPRITE_HEIGHT = 768
-PANEL_SPLIT = 698
+PANEL_SPLIT = 603
 PANEL_DRAW_SITE_VA = 0x0042497B
 PANEL_DRAW_CONTINUE_VA = 0x00424991
 EXPECTED_PANEL_DRAW_SITE = bytes.fromhex(
@@ -389,8 +391,10 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
             store(0x10 + 4 * field)
 
     add_split = b"\x05" + struct.pack("<I", PANEL_SPLIT)  # add eax, PANEL_SPLIT
-    sub_extension = bytes.fromhex("2b c5")  # sub eax, ebp (height - 768)
-    # Upper part: rows t .. t + PANEL_SPLIT, 1:1.
+    sub_half = bytes.fromhex("2b c5")  # sub eax, ebp
+    add_half = bytes.fromhex("03 c5")  # add eax, ebp
+    code += bytes.fromhex("d1 ed")  # shr ebp, 1: half of the missing height
+    # 1: rows t .. t + SPLIT, 1:1.
     horizontal()
     load(1)
     store(0x04)
@@ -399,16 +403,28 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     store(0x0C)
     store(0x1C)
     draw()
-    # Lower part: rows t + PANEL_SPLIT .. b, from (height - 768) rows higher.
+    # 2: destination t + SPLIT .. + half, source half higher.
     horizontal()
     load(1)
     code += add_split
     store(0x04)
-    code += sub_extension
+    store(0x1C)
+    code += sub_half
+    store(0x14)
+    load(1)
+    code += add_split + add_half
+    store(0x0C)
+    draw()
+    # 3: destination t + SPLIT + half .. b, source 2 * half higher.
+    horizontal()
+    load(1)
+    code += add_split + add_half
+    store(0x04)
+    code += sub_half + sub_half
     store(0x14)
     load(3)
     store(0x0C)
-    code += sub_extension
+    code += sub_half + sub_half
     store(0x1C)
     draw()
     code += bytes.fromhex("83 c4 20 5d")  # add esp, 0x20; pop ebp
