@@ -117,7 +117,11 @@ static volatile LONG g_thread_result; /* MCI_NOTIFY_* value set by the thread */
 
 static unsigned int text_length(const char *text);
 
-#ifdef AN_OGGMM_TRACE
+/* Tracing to AN-oggmm.log next to the DLL.  Enabled by building with
+ * -DAN_OGGMM_TRACE or at run time with the environment variable
+ * AN_OGGMM_TRACE=1 (the Linux launcher sets it for --debug). */
+static int g_trace;
+
 static void trace_text(const char *text) {
     char path[MAX_PATH];
     unsigned int length;
@@ -125,6 +129,9 @@ static void trace_text(const char *text) {
     HANDLE file;
     DWORD written;
 
+    if (!g_trace) {
+        return;
+    }
     length = GetModuleFileNameA(g_module, path, sizeof(path));
     if (length == 0 || length >= sizeof(path) - 16) {
         return;
@@ -150,6 +157,9 @@ static void trace_hex(const char *prefix, DWORD value) {
     const char *digits = "0123456789abcdef";
     unsigned int index;
     unsigned int offset = 0;
+    if (!g_trace) {
+        return;
+    }
     while (prefix[offset] != 0 && offset < 60) {
         line[offset] = prefix[offset];
         ++offset;
@@ -163,10 +173,18 @@ static void trace_hex(const char *prefix, DWORD value) {
     line[offset] = 0;
     trace_text(line);
 }
-#else
-#define trace_text(text) ((void)(text))
-#define trace_hex(prefix, value) ((void)(prefix), (void)(value))
+
+static void init_trace(void) {
+    char value[8];
+    DWORD length;
+#ifdef AN_OGGMM_TRACE
+    g_trace = 1;
 #endif
+    length = GetEnvironmentVariableA("AN_OGGMM_TRACE", value, sizeof(value));
+    if (length > 0 && length < sizeof(value) && value[0] == '1') {
+        g_trace = 1;
+    }
+}
 
 static void zero_bytes(void *target, unsigned int size) {
     unsigned char *bytes = (unsigned char *)target;
@@ -1362,6 +1380,7 @@ MMRESULT WINAPI mixerSetControlDetails(HMIXEROBJ object, LPMIXERCONTROLDETAILS d
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = instance;
+        init_trace();
         DisableThreadLibraryCalls(instance);
         InitializeCriticalSection(&g_lock);
         InitializeCriticalSection(&g_pos_lock);

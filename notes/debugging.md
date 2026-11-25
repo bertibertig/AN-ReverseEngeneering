@@ -19,8 +19,10 @@ Place these files together in the game's `Bin` directory:
 - `antrace.dll`
 - `oggmm.dll` when testing audio
 
-For audio-specific tracing, build a logging proxy and use it under the name
-`oggmm.dll`:
+For audio-specific tracing, set `AN_OGGMM_TRACE=1` in the environment of the
+game (the Linux launcher does this for `--debug`); the normal `oggmm.dll` then
+writes `AN-oggmm.log` beside itself. Alternatively build a proxy with tracing
+always enabled and use it under the name `oggmm.dll`:
 
 ```sh
 AN_OGGMM_TRACE=1 sh tools/build_oggmm.sh patches/oggmm-trace.dll
