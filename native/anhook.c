@@ -5,8 +5,9 @@
  * of comdlg32.dll; the only comdlg32 import, PrintDlgA, is forwarded to the
  * system DLL.  When the DLL is attached, before any code of AN.exe runs, it
  * replaces original functions with our C reimplementations by writing a
- * 5-byte JMP rel32 at their entry.  Every site is checked byte for byte
- * first; on any mismatch that hook is skipped and the original code runs.
+ * 5-byte JMP rel32 at their entry.  Every site is checked first (length and
+ * FNV-1a hash of the original function, re/fingerprint.h); on any mismatch
+ * that hook is skipped and the original code runs.
  *
  * Environment:
  *   AN_HOOK_DISABLE=1  install nothing (A/B comparison with the same EXE)
@@ -25,6 +26,7 @@
 #include <stdint.h>
 
 #include "re/an_types.h"
+#include "re/fingerprint.h"
 
 void (*__xi_a[])(void) = { 0 };
 void (*__xi_z[])(void) = { 0 };
@@ -190,64 +192,23 @@ static void AN_THISCALL hook_ui_set_rect_xywh(struct an_ui_element *element, int
 struct hook {
     const char *name;
     uint32_t address;            /* entry of the original function in AN.exe */
-    const uint8_t *expected;     /* original bytes that must be present */
-    uint32_t expected_size;
-    int position_independent;    /* expected bytes form the whole function and
-                                    contain no relative branches: they can be
-                                    copied and run elsewhere (verify mode) */
+    uint32_t expected_size;      /* length of the original function */
+    uint64_t expected_hash;      /* FNV-1a 64 of those bytes (re/fingerprint.h) */
+    int position_independent;    /* the fingerprinted bytes form the whole
+                                    function and contain no relative branches:
+                                    they can be copied and run elsewhere
+                                    (verify mode) */
     void *replacement;
     void **original_copy;
     int on_by_default;           /* otherwise only with AN_HOOK_ALL=1 */
 };
 
-static const uint8_t k_tile_address_bytes[35] = {
-    0x8b, 0xd1,                   /* mov  edx, ecx            */
-    0x56,                         /* push esi                 */
-    0x8b, 0x4c, 0x24, 0x0c,       /* mov  ecx, [esp+0xc]  (y) */
-    0x8b, 0x42, 0x0d,             /* mov  eax, [edx+0xd]      */
-    0x8b, 0xf0,                   /* mov  esi, eax            */
-    0x23, 0xf1,                   /* and  esi, ecx            */
-    0x8b, 0x4a, 0x11,             /* mov  ecx, [edx+0x11]     */
-    0xd3, 0xe6,                   /* shl  esi, cl             */
-    0x23, 0x44, 0x24, 0x08,       /* and  eax, [esp+0x8]  (x) */
-    0x0b, 0xf0,                   /* or   esi, eax            */
-    0x8b, 0x42, 0x09,             /* mov  eax, [edx+0x9]      */
-    0x8d, 0x04, 0xf0,             /* lea  eax, [eax+esi*8]    */
-    0x5e,                         /* pop  esi                 */
-    0xc2, 0x08, 0x00,             /* ret  8                   */
-};
-
-static const uint8_t k_ui_set_rect_bytes[37] = {
-    0x8b, 0x44, 0x24, 0x04,       /* mov  eax, [esp+0x4]  (x)      */
-    0x8b, 0x54, 0x24, 0x08,       /* mov  edx, [esp+0x8]  (y)      */
-    0x56,                         /* push esi                      */
-    0x8b, 0x74, 0x24, 0x10,       /* mov  esi, [esp+0x10] (width)  */
-    0x89, 0x41, 0x18,             /* mov  [ecx+0x18], eax          */
-    0x03, 0xc6,                   /* add  eax, esi                 */
-    0x89, 0x41, 0x20,             /* mov  [ecx+0x20], eax          */
-    0x8b, 0x44, 0x24, 0x14,       /* mov  eax, [esp+0x14] (height) */
-    0x89, 0x51, 0x1c,             /* mov  [ecx+0x1c], edx          */
-    0x03, 0xd0,                   /* add  edx, eax                 */
-    0x89, 0x51, 0x24,             /* mov  [ecx+0x24], edx          */
-    0x5e,                         /* pop  esi                      */
-    0xc2, 0x10, 0x00,             /* ret  0x10                     */
-};
-
 static struct hook g_hooks[] = {
-    { "ui_set_rect_xywh", 0x0048b520, k_ui_set_rect_bytes, sizeof(k_ui_set_rect_bytes), 1,
+    { "ui_set_rect_xywh", 0x0048b520, AN_FP_UI_SET_RECT_SIZE, AN_FP_UI_SET_RECT_HASH, 1,
       (void *)hook_ui_set_rect_xywh, (void **)&g_original_ui_set_rect, 1 },
-    { "tile_address", 0x00435630, k_tile_address_bytes, sizeof(k_tile_address_bytes), 1,
+    { "tile_address", 0x00435630, AN_FP_TILE_ADDRESS_SIZE, AN_FP_TILE_ADDRESS_HASH, 1,
       (void *)hook_tile_address, (void **)&g_original_tile_address, 0 },
 };
-
-static int bytes_equal(const uint8_t *a, const uint8_t *b, uint32_t size) {
-    while (size-- != 0) {
-        if (*a++ != *b++) {
-            return 0;
-        }
-    }
-    return 1;
-}
 
 static void copy_bytes(uint8_t *to, const uint8_t *from, uint32_t size) {
     while (size-- != 0) {
@@ -263,7 +224,7 @@ static int install_hook(struct hook *hook) {
     char line[200];
 
     if (IsBadReadPtr(site, hook->expected_size) ||
-        !bytes_equal(site, hook->expected, hook->expected_size)) {
+        an_fnv1a64(site, hook->expected_size) != hook->expected_hash) {
         wsprintfA(line, "skip %s at %08lx: original bytes differ (other AN.exe build?)", hook->name,
                   (unsigned long)hook->address);
         log_line(line);

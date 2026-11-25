@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 #include "re/an_types.h"
+#include "re/fingerprint.h"
 
 void (*__xi_a[])(void) = { 0 };
 void (*__xi_z[])(void) = { 0 };
@@ -47,11 +48,13 @@ static uint32_t next_random(void) {
     return g_rng;
 }
 
-/* Copy `size` bytes at file offset `offset` of AN.exe into executable memory. */
-static void *load_original(const char *exe, DWORD offset, DWORD size, const uint8_t *expected) {
+/* Copy the original function (`size` bytes at file offset `offset`; AN.exe
+ * maps .text 1:1, file offset = VA - 0x400000) into executable memory after
+ * checking its fingerprint. */
+static void *load_original(const char *exe, DWORD offset, DWORD size, uint64_t expected_hash) {
     HANDLE file = CreateFileA(exe, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
     uint8_t *code;
-    DWORD got = 0, i;
+    DWORD got = 0;
     if (file == INVALID_HANDLE_VALUE) {
         return 0;
     }
@@ -62,10 +65,8 @@ static void *load_original(const char *exe, DWORD offset, DWORD size, const uint
         return 0;
     }
     CloseHandle(file);
-    for (i = 0; i < size; ++i) {
-        if (code[i] != expected[i]) {
-            return 0;
-        }
+    if (an_fnv1a64(code, size) != expected_hash) {
+        return 0;
     }
     FlushInstructionCache(GetCurrentProcess(), code, size);
     return code;
@@ -73,16 +74,9 @@ static void *load_original(const char *exe, DWORD offset, DWORD size, const uint
 
 typedef void *(AN_THISCALL *tile_address_fn)(const struct an_tile_grid *, int32_t, int32_t);
 
-/* Same bytes as in anhook.c; AN.exe maps .text 1:1 (file offset = VA - 0x400000). */
-static const uint8_t k_tile_address_bytes[35] = {
-    0x8b, 0xd1, 0x56, 0x8b, 0x4c, 0x24, 0x0c, 0x8b, 0x42, 0x0d, 0x8b, 0xf0,
-    0x23, 0xf1, 0x8b, 0x4a, 0x11, 0xd3, 0xe6, 0x23, 0x44, 0x24, 0x08, 0x0b,
-    0xf0, 0x8b, 0x42, 0x09, 0x8d, 0x04, 0xf0, 0x5e, 0xc2, 0x08, 0x00,
-};
-
 static void test_tile_address(const char *exe) {
     tile_address_fn original = (tile_address_fn)load_original(
-        exe, 0x00435630 - 0x00400000, sizeof(k_tile_address_bytes), k_tile_address_bytes);
+        exe, 0x00435630 - 0x00400000, AN_FP_TILE_ADDRESS_SIZE, AN_FP_TILE_ADDRESS_HASH);
     struct an_tile_grid grid;
     unsigned long same = 0, total = 0;
     int i, shift;
@@ -125,12 +119,6 @@ static void test_tile_address(const char *exe) {
 
 typedef void (AN_THISCALL *ui_set_rect_fn)(struct an_ui_element *, int32_t, int32_t, int32_t, int32_t);
 
-static const uint8_t k_ui_set_rect_bytes[37] = {
-    0x8b, 0x44, 0x24, 0x04, 0x8b, 0x54, 0x24, 0x08, 0x56, 0x8b, 0x74, 0x24, 0x10,
-    0x89, 0x41, 0x18, 0x03, 0xc6, 0x89, 0x41, 0x20, 0x8b, 0x44, 0x24, 0x14, 0x89,
-    0x51, 0x1c, 0x03, 0xd0, 0x89, 0x51, 0x24, 0x5e, 0xc2, 0x10, 0x00,
-};
-
 static int same_bytes(const void *a, const void *b, unsigned int size) {
     const uint8_t *x = a, *y = b;
     while (size-- != 0) {
@@ -145,7 +133,7 @@ static int same_bytes(const void *a, const void *b, unsigned int size) {
  * anywhere in it is detected as well. */
 static void test_ui_set_rect(const char *exe) {
     ui_set_rect_fn original = (ui_set_rect_fn)load_original(
-        exe, 0x0048b520 - 0x00400000, sizeof(k_ui_set_rect_bytes), k_ui_set_rect_bytes);
+        exe, 0x0048b520 - 0x00400000, AN_FP_UI_SET_RECT_SIZE, AN_FP_UI_SET_RECT_HASH);
     static const int32_t edges[] = { 0, 1, -1, 240, 600, 800, 1080, 1920, 0x7fffffff,
                                      (int32_t)0x80000000 };
     struct an_ui_element ours, theirs;
