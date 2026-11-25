@@ -28,7 +28,7 @@ loader and writer were renamed in the Ghidra project to
 `load_display_config` (`0x0040db20`) and `save_display_config`
 (`0x0040dce0`).
 
-## First patch
+## First patch (history)
 
 `tools/patch_resolution.py` creates
 `patches/AN-resolution-1920x1080.exe` from the unmodified executable. It adds
@@ -68,12 +68,12 @@ writes. Both patchers now share `resolution_edits()` in
   game, `0x0042992a` menu return). `interface.gd` (per race) only has
   `INTERFACE800` and `INTERFACE1024`; wider modes now use 1024. The draw call
   (`canvas->vtable[9](dest, sprite, source, 0)`) stretches source to dest, so
-  the hook at `0x0042497b` draws three 1:1 parts (cave `0x004a4800`).
+  the hook at `0x0042497b` draws 1:1 parts (cave `0x004a4800`).
 - **Changed flag:** the option callback toggled `0x004b3b37`; with three modes
   1024 -> 1920 -> 800 cleared it and the layout was not rebuilt on return. It
   is set now (`0x0042b151`).
 - **Mode check:** `0x0048cbe0` always returns true (falls back to the default
-  device). The cycle looks for 1920x1080 at 15/16 bit in the enumerated mode
+  device). The cycle looks for the mode at 15/16 bit in the enumerated mode
   list (`0x004b5708`) itself and wraps to 800 without it. A *saved* 1920x1080
   is not checked again at startup.
 - **Label:** "1920 x 1080" was cut off, so it is "1920x1080"; the settings
@@ -97,7 +97,7 @@ panel at the right edge, no scaling); mouse clicks hit 1:1.
 
 ## Code caves and the Windows loader (2026-11-25)
 
-All caves (`0x004a4690`, `0x004a4800`, `0x004a4a00`) lie in the zero padding
+All caves (`0x004a4690`, `0x004a4800`) lie in the zero padding
 after the end of `.text` (VirtualSize `0xa368a`, so `.text` ends at
 `0x004a468a`; raw size `0xa4000`). Windows maps a section only up to its
 VirtualSize and zero-fills the rest of the page, so the hooks would have
@@ -106,7 +106,15 @@ the Wine smoke tests passed. Both patchers now raise the `.text` VirtualSize
 to cover the caves; SizeOfImage does not change because `.text`
 still ends before `.rdata` at `0x004a5000`. `tools/selftest.py` checks this.
 
+## 16:10: 1680x1050 and 1920x1200 (2026-11-25)
+
+The cycle is table-driven now (`MODES` in `tools/patch_resolution.py`; table,
+cycle and label hooks share the cave `0x004a4690`). The current mode is found
+by width **and** height because 1920 occurs twice. Added modes missing from the
+enumerated list are skipped. The panel repeats up to 156 rows as often as
+needed: 156+126 at 1050, 156+156 at 1080, 156+156+120 at 1200 rows.
+
 ## Remaining work
 
-Windows itself is untested, including whether its DirectDraw offers 1920x1080
-at 16 bit. Multiplayer at 1920x1080 is untested.
+Windows itself is untested, including whether its DirectDraw offers the added
+modes at 16 bit. Multiplayer at 1920x1080 is untested.

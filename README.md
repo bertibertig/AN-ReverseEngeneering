@@ -41,7 +41,8 @@ python3 tools/patch_resolution.py
 ```
 
 This writes `patches/AN-resolution-1920x1080.exe` and adds the resolution
-cycle `800x600 -> 1024x768 -> 1920x1080 -> 800x600`. The patcher validates the
+cycle `800x600 -> 1024x768 -> 1680x1050 -> 1920x1080 -> 1920x1200 -> 800x600`
+(modes the display does not have are skipped). The patcher validates the
 input SHA-256 and the patch-site bytes, refuses to patch a different
 executable build, and refuses to overwrite the source executable. See
 `notes/resolution.md` for the reverse-engineering evidence and current
@@ -54,7 +55,8 @@ proxy DLLs (OGG music, crash logger):
 python3 tools/patch_widescreen.py
 ```
 
-This writes `patches/AN-widescreen-1920x1080.exe`. At 1920x1080 the game shows
+This writes `patches/AN-widescreen-1920x1080.exe`. At the added
+resolutions the game shows
 more of the world at its original pixel size; the side panel is extended to
 the full height. Menus remain 800x600.
 

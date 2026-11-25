@@ -17,7 +17,7 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 
 ## Auflösung (`tools/patch_resolution.py`, Commit b3d7cc5)
 
-- [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1920×1080 → 800×600 (Win / Wine / Proton)
+- [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1680×1050 → 1920×1080 → 1920×1200 → 800×600 (Win / Wine / Proton)
 - [ ] Beschriftung zeigt „1920x1080“ vollständig, auch beim Öffnen der Grafikeinstellungen (Commit e9b5d7e)
       — Proton (headless, 2026-11-25): ok
 
@@ -90,6 +90,19 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
       — Proton (headless, 2026-11-25): ok
 - [ ] Meldungsfenster bei 1920 erscheinen oben links (wie bei 1024; bekannt), OK-Knopf klickbar
 - [ ] 1024×768 unverändert wie im Original
+
+## 16:10: 1680×1050 und 1920×1200 (Commit 0811d20)
+
+- [ ] Beide Auflösungen im Optionsmenü wählbar, Beschriftung vollständig, auch beim Öffnen (Win / Wine / Proton)
+      — Proton (headless, 2026-11-25): ganzer Kreislauf, Wechsel mitten in der Partie ok
+- [ ] 1920×1080 ↔ 1920×1200 (gleiche Breite): Bild und Beschriftung stimmen
+      — Proton (headless, 2026-11-25): ok
+- [ ] Monitor ohne einen der Modi: er wird übersprungen
+      — Proton (headless, 2026-11-25): auf 1680×1050-Schirm werden beide 1920er übersprungen, ok
+- [ ] Seitenleiste in voller Höhe ohne störende Naht, alle drei Völker
+      — Proton (headless, 2026-11-25): 1200 alle drei, 1050 Pimmons ok
+- [ ] 1920×1200: speichern, laden, beenden, Neustart behält die Auflösung
+      — Proton (headless, 2026-11-25): ok
 
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
