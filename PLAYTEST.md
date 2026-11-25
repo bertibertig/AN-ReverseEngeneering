@@ -21,6 +21,11 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] Beschriftung zeigt „1920x1080“ vollständig, auch beim Öffnen der Grafikeinstellungen (Commit e9b5d7e)
       — Proton (headless, 2026-11-25): ok
 
+- [ ] 1280×720, 2560×1440, 3840×2160: Leiste lückenlos, Karte vollständig, flüssig (Commit 28e4b50)
+      — Proton (headless, 2026-11-25): Bilder ok, Geschwindigkeit nicht messbar
+- [ ] 4K mit UI-Größe und Zoom 250/300 % (Strg+Rad bzw. Rad): scharf, klickbar, flüssig (Commit 28e4b50)
+      — Proton (headless, 2026-11-25): Bild ok
+
 ## Auflösung allgemein (Commit b3d7cc5; UI-Skalierung entfernt in bf1d378)
 
 - [ ] Hauptmenü und Spielmenü bleiben 800×600; die gewählte Auflösung greift beim Zurückkehren ins Spiel
