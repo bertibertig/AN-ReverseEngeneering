@@ -59,14 +59,15 @@ distorted the layout at every mode above 800x600. They are gone, together with
 the NOPed layout update at `0x0042b142` (needed to update the layout globals
 `0x004b3850`-`0x004b38b4` when the option changes) and the NOPed startup
 writes. Both patchers now share `resolution_edits()` in
-`tools/patch_resolution.py`.
+`tools/patch_resolution.py`. Its replacement is `anvid.dll` (`notes/view.md`).
 
 ## Side panel, label and mode check (2026-11-25)
 
 - **Panel art:** the side panel (192 x height, vtable `0x004a61c8`, draw
   method `0x00424930`) loads sprite `INTERFACE%d` by width (`0x00483e80` new
   game, `0x0042992a` menu return). `interface.gd` (per race) only has
-  `INTERFACE800` and `INTERFACE1024`; wider modes now use 1024. The draw call
+  `INTERFACE800` and `INTERFACE1024`; panels taller than 600 rows now use 1024
+  (chosen by panel height since 549dd22). The draw call
   (`canvas->vtable[9](dest, sprite, source, 0)`) stretches source to dest, so
   the hook at `0x0042497b` draws 1:1 parts (cave `0x004a4800`).
 - **Changed flag:** the option callback toggled `0x004b3b37`; with three modes

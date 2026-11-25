@@ -73,6 +73,23 @@ proxy DLL must be placed together in `Alien Nations/Bin` alongside the
 existing Vorbis DLLs and `music/` directory. See `notes/audio.md` for the MCI
 mapping and validation details.
 
+For UI scale and a closer map zoom, add `--view` and put `anvid.dll` beside the
+executable (`linux/install.sh` does both):
+
+```sh
+sh tools/build_anvid.sh
+python3 tools/patch_widescreen.py --view --audio
+```
+
+| Control (in a running game, above 800x600) | Effect |
+| --- | --- |
+| Mouse wheel over the map | zoom, 100-200 % beyond the game's own closest step |
+| Ctrl + Page Up / Page Down | zoom |
+| Ctrl + wheel, Ctrl + plus / minus | UI scale 100-200 % |
+
+Both are limited by the resolution and saved in `savegames\an-view.ini`. See
+`notes/view.md` for details and limits.
+
 For crash diagnostics, build the debug variant and place `antrace.dll` beside
 the executable:
 
@@ -123,8 +140,8 @@ What the installer does:
 - verifies the GOG `AN.exe` (SHA-256) before changing anything;
 - copies the game to `~/.local/share/alien-nations/game` (`--link` symlinks
   it instead; the GOG folder is never modified);
-- builds `AN-patched.exe` (widescreen + OGG music) and
-  `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`antrace.dll`
+- builds `AN-patched.exe` (widescreen, UI scale/zoom, OGG music) and
+  `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`anvid.dll`/`antrace.dll`
   from this repository (`--dll-dir DIR` uses prebuilt ones instead);
 - creates its own prefix, `~/.local/share/alien-nations/proton-prefix`
   (Proton) or `.../prefix` (Wine; win32 where Wine supports it, otherwise
@@ -177,11 +194,12 @@ yourself if you want it.
 The same patches work on Windows 10/11. Build on Linux and copy to the game:
 
 ```sh
-python3 tools/patch_widescreen.py --audio --output patches/AN-patched.exe
+python3 tools/patch_widescreen.py --view --audio --output patches/AN-patched.exe
 sh tools/build_oggmm.sh            # patches/oggmm.dll
+sh tools/build_anvid.sh            # patches/anvid.dll
 ```
 
-Copy `AN-patched.exe` and `oggmm.dll` into `Alien Nations\Bin` next to the
+Copy `AN-patched.exe`, `oggmm.dll` and `anvid.dll` into `Alien Nations\Bin` next to the
 GOG files (the original `AN.exe` stays untouched) and start `AN-patched.exe`.
 The DLLs build with clang + Wine headers (imports only kernel32, user32,
 winmm) or with mingw-w64 (`AN_DLL_TOOLCHAIN=mingw`, additionally uses the

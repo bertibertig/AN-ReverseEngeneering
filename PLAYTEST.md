@@ -104,6 +104,28 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] 1920×1200: speichern, laden, beenden, Neustart behält die Auflösung
       — Proton (headless, 2026-11-25): ok
 
+## UI-Skalierung und Zoom (`view/anview.c`, Commit 549dd22)
+
+Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` nach `Bin`.
+
+- [ ] Mausrad über der Karte zoomt auf den Mauszeiger über 100 % hinaus; zurück bis in den Zoom des Spiels (Win / Wine / Proton)
+      — Proton (headless, 2026-11-25): 1920×1080 100–150 %, 1920×1200 200 %, 1680×1050 130 % ok
+- [ ] Strg+Rad und Strg+Plus/Minus ändern die Größe der Seitenleiste, Strg+Bild auf/ab den Zoom
+      — Proton (headless, 2026-11-25): ok
+- [ ] Klicks treffen auf Karte, Minikarte und Seitenleiste bei jeder Stufe; Randscrollen an allen vier Seiten
+      — Proton (headless, 2026-11-25): Klicks Karte/Leiste, Scrollen links/rechts/oben ok
+- [ ] Nach Änderung der UI-Größe und Reiterwechsel: Listen und Scrollpfeile richtig (bekannt: die offene Liste behält bis dahin die alte Höhe)
+- [ ] Einheiten mit Rahmen auswählen und Gebäude setzen bei Zoom > 100 %
+- [ ] Meldungsfenster bei Zoom > 100 % lesbar und klickbar
+- [ ] Zoom-Einstellungen überstehen Menü, Laden und Neustart (`savegames\an-view.ini`)
+      — Proton (headless, 2026-11-25): Menü und Neustart ok
+- [ ] Auflösung wechseln mit aktivem Zoom: Stufen werden passend begrenzt, 800×600 bleibt unskaliert
+      — Proton (headless, 2026-11-25): 1920 → 800 → 1024 und Start in 800×600 ok
+- [ ] Flüssig auf echtem Bildschirm, Bild scharf genug; **Windows:** `anvid.dll` lädt, Farben stimmen
+- [ ] Mehrspieler mit Zoom/UI-Skalierung
+- [ ] `--variant ogg` ohne `anvid.dll`: Seitenleiste wie vorher
+      — Proton (headless, 2026-11-25): 1920×1080 und Musik ok
+
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
 - [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain
