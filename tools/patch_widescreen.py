@@ -297,7 +297,12 @@ def patch(
     resolution_jump = b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA)
     label_jump = b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90"
     ui_jump = b"\xe9" + rel32(UI_PATCH_SITE_VA, 5, UI_CAVE_VA) + b"\x90\x90"
-    background_jump = b"\xe9" + rel32(BACKGROUND_PATCH_SITE_VA, 5, BACKGROUND_CAVE_VA) + b"\x90\x90"
+    # Exactly the 5 replaced bytes (mov eax,esi; pop edi; pop esi; pop ebp):
+    # the cave continues at 0x421C4F with the original `pop ebx` and
+    # `mov fs:[0], ecx`. Padding here would turn those into NOPs plus a write
+    # to address 0 (crash when the mission list or a map container is built).
+    background_jump = b"\xe9" + rel32(BACKGROUND_PATCH_SITE_VA, 5, BACKGROUND_CAVE_VA)
+    assert len(background_jump) == len(EXPECTED_BACKGROUND_SITE)
     defer_resolution_jump = b"\x90" * len(EXPECTED_RESOLUTION_APPLY_SITE)
     preserve_saved_width = b"\x90" * len(EXPECTED_STARTUP_WIDTH_SITE)
     preserve_saved_height = b"\x90" * len(EXPECTED_STARTUP_HEIGHT_SITE)

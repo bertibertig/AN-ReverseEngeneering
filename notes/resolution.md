@@ -71,6 +71,17 @@ function through a small wrapper which:
 - Skips both scaling hooks when the gameplay session or active surface is not
   initialized, avoiding early-startup divide-by-zero/invalid-surface paths.
 
+Fixed 2026-11-25: the background hook at `0x00421C4A` replaces exactly the
+5 bytes `mov eax, esi; pop edi; pop esi; pop ebp` and the cave continues at
+`0x00421C4F`. The hook used to be padded with two NOPs (7 bytes), which
+overwrote `pop ebx` and the `fs:` prefix of the following
+`mov fs:[0], ecx`. The constructor then returned with a shifted stack and
+wrote to address 0: a crash (`c0000005` at `0x00421C51`) as soon as the
+mission list or a map container was built, i.e. when starting any game. It
+showed up on every platform; earlier tests only reached the main menu.
+`tools/selftest.py` now checks that the code each cave returns to is
+unchanged.
+
 For 1920x1080, the logical 800x600 UI becomes 1440x1080 centered with 240
 pixels of black space on each side. The generated artifact is
 `patches/AN-widescreen-1920x1080.exe`.

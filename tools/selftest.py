@@ -117,7 +117,8 @@ def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool,
         allowed += [
             (pw.UI_PATCH_SITE_FILE_OFFSET, pw.UI_PATCH_SITE_FILE_OFFSET + 7),
             (pw.UI_CAVE_FILE_OFFSET, pw.UI_CAVE_FILE_OFFSET + len(pw.build_ui_scaler())),
-            (pw.BACKGROUND_PATCH_SITE_FILE_OFFSET, pw.BACKGROUND_PATCH_SITE_FILE_OFFSET + 7),
+            (pw.BACKGROUND_PATCH_SITE_FILE_OFFSET,
+             pw.BACKGROUND_PATCH_SITE_FILE_OFFSET + len(pw.EXPECTED_BACKGROUND_SITE)),
             (pw.BACKGROUND_CAVE_FILE_OFFSET, pw.BACKGROUND_CAVE_FILE_OFFSET + len(pw.build_background_scaler())),
             (pw.RESOLUTION_APPLY_SITE_FILE_OFFSET, pw.RESOLUTION_APPLY_SITE_FILE_OFFSET + 5),
             (pw.STARTUP_WIDTH_SITE_FILE_OFFSET, pw.STARTUP_WIDTH_SITE_FILE_OFFSET + 6),
@@ -168,6 +169,12 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
         check(jump_target(patched, ui_end) == pw.UI_CONTINUE_VA, f"{name}: UI cave returns to original code")
         check(jump_target(patched, bg_end) == pw.BACKGROUND_CONTINUE_VA,
               f"{name}: background cave returns to original code")
+        # The code a cave returns to must be the original code: a hook jump
+        # longer than the bytes it replaces would clobber it.
+        for label, continue_va in (("UI", pw.UI_CONTINUE_VA), ("background", pw.BACKGROUND_CONTINUE_VA)):
+            offset = continue_va - pr.IMAGE_BASE
+            check(patched[offset:offset + 16] == original[offset:offset + 16],
+                  f"{name}: {label} return address 0x{continue_va:x} keeps the original code")
 
     check_imports(patched, name, audio, debug, native)
 
