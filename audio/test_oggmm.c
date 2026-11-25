@@ -267,6 +267,57 @@ static void test_mci(void) {
     mode = status(device, MCI_STATUS_ITEM, MCI_STATUS_MODE, 0, &error);
     check(error == 0 && mode == MCI_MODE_PLAY, "resume", mode);
 
+    /* The game's own music flow (CDAudio.ini MENU=2 FIRST=3 LAST=11). */
+    {
+        DWORD menu_length = status(device, MCI_STATUS_ITEM | MCI_TRACK, MCI_STATUS_LENGTH, 2, &error);
+        DWORD last_length = status(device, MCI_STATUS_ITEM | MCI_TRACK, MCI_STATUS_LENGTH, 11, &error);
+        DWORD menu_end = 2 | ((menu_length & 0xffff) << 8);
+        DWORD game_end = 11 | ((last_length & 0xffff) << 8);
+        DWORD saved;
+
+        /* Main menu (FUN_00431670/FUN_00431530): Track02 only. */
+        error = play(device, 2, menu_end);
+        got = wait_notify(2000, &notify);
+        check(error == 0 && got && notify == MCI_NOTIFY_SUPERSEDED, "menu music replaces previous play", notify);
+        Sleep(1200);
+        position = status(device, MCI_STATUS_ITEM, MCI_STATUS_POSITION, 0, &error);
+        check((position & 0xff) == 2, "menu plays Track02", position);
+
+        /* New game (FUN_00483da0): Track03 .. end of Track11. */
+        error = play(device, 3, game_end);
+        got = wait_notify(2000, &notify);
+        check(error == 0 && got && notify == MCI_NOTIFY_SUPERSEDED, "game music replaces menu music", notify);
+        Sleep(2300);
+        saved = status(device, MCI_STATUS_ITEM, MCI_STATUS_POSITION, 0, &error);
+        check((saved & 0xff) == 3 && ((saved >> 16) & 0xff) >= 1, "game plays Track03", saved);
+
+        /* In-game menu (FUN_0042eb20) saves the position and plays Track02 ... */
+        error = play(device, 2, menu_end);
+        got = wait_notify(2000, &notify);
+        check(got && notify == MCI_NOTIFY_SUPERSEDED, "game notify superseded by menu", notify);
+        Sleep(500);
+        position = status(device, MCI_STATUS_ITEM, MCI_STATUS_CURRENT_TRACK, 0, &error);
+        check(error == 0 && position == 2, "in-game menu switches to Track02", position);
+
+        /* ... and closing it (0x0042ee57) resumes Track03 at the saved spot. */
+        error = play(device, saved & 0x00ffffff, game_end);
+        got = wait_notify(2000, &notify);
+        check(got && notify == MCI_NOTIFY_SUPERSEDED, "menu notify superseded by game", notify);
+        Sleep(300);
+        position = status(device, MCI_STATUS_ITEM, MCI_STATUS_POSITION, 0, &error);
+        check(error == 0 && (position & 0xff) == 3 &&
+              ((position >> 8) & 0xffff) >= ((saved >> 8) & 0xffff),
+              "closing menu resumes Track03 at saved position", position);
+
+        /* Savegame load (FUN_0040ce90) resumes the stored track. */
+        error = play(device, 7, game_end);
+        Sleep(300);
+        position = status(device, MCI_STATUS_ITEM, MCI_STATUS_CURRENT_TRACK, 0, &error);
+        check(error == 0 && position == 7, "savegame resumes stored track", position);
+        got = wait_notify(2000, &notify);
+        check(got && notify == MCI_NOTIFY_SUPERSEDED, "pending notify superseded", notify);
+    }
+
     /* Data track 1 starts at the first audio track. */
     error = play(device, 1, 2 | (0 << 8) | (1 << 16));
     position = status(device, MCI_STATUS_ITEM, MCI_STATUS_CURRENT_TRACK, 0, &error);

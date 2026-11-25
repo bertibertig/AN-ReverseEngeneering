@@ -47,6 +47,27 @@ The window procedure `FUN_0048a6a0` handles:
 
 All seven mixer imports are used only by this controller.
 
+## Which music plays when
+
+Defaults in `AN.exe` (`0x004af3b0`–`0x004af3b8`) equal `CDAudio.ini`:
+MENU = 2, FIRST = 3, LAST = 11. The OGG files use the CD track numbers
+(`Track02.ogg` = CD track 2; track 1 is the data track), so the proxy maps
+track N to `music\TrackNN.ogg` without any offset.
+
+| Situation | Code | Request | Result |
+| --- | --- | --- | --- |
+| Main menu | `FUN_0042eb20` → `FUN_00431670`/`FUN_00431530` | range `2:00:00` – end of 2 | Track02, looped via notify |
+| Opening the menu during a game | `FUN_0042eb20` | if `MCI_MODE_PLAY`: save TMSF position to `DAT_004b3c50`, then menu range | game position kept, Track02 plays |
+| New game | `0x0040e990` sets `DAT_004b3c50 = FIRST`; `FUN_00483da0` → `FUN_00431490` | `3:00:00` – end of 11 | Track03 → Track11 in order, then back to Track03 |
+| Closing the menu | `0x0042ee42`/`0x0042ee57` | range FIRST..LAST, play from `DAT_004b3c50` to `DAT_004b3c40` (end of 11) | game music resumes where it was |
+| Loading a savegame | `FUN_0040ce90` (`0x0040d3f7`/`0x0040d40d`) | track read from the save – end of 11 | stored track, then onward, loop FIRST..LAST |
+| Saving | `0x0040ce10` | writes `DAT_004b3c50` (track) | — |
+| Music option on/off | `0x0042a6e0` | on: replay stored range (re-open and play MENU if the device is closed); off: `MCI_STOP` | — |
+
+The end position is always "length of LAST" in whole seconds. The proxy
+treats an end within one second of a track's end as the full track, so the
+last fraction of Track11 is not cut off.
+
 ## Compatibility proxy
 
 `audio/oggmm.c` and `audio/oggmm.def` build `patches/oggmm.dll`, a 32-bit PE
@@ -118,7 +139,7 @@ the same `Alien Nations/Bin` directory as the original Vorbis DLLs and
 `tools/test_oggmm.sh` builds the proxy (trace build) and
 `audio/test_oggmm.c`, links the local game's Vorbis DLLs and music into a
 temporary directory and runs the harness under Wine. It replays the game's
-call sequence and checks 42 results, including:
+call sequence and checks 52 results, including:
 
 - open by type ID, `MCI_SET` TMSF, 11 tracks, track lengths;
 - notify `SUCCESSFUL` at the end of a range given as whole seconds, and a
@@ -128,9 +149,12 @@ call sequence and checks 42 results, including:
   from the saved position continues inside the track;
 - `SUPERSEDED`, native pause/resume with frozen position, play from data
   track 1, seek, close;
+- the game's music flow: menu → Track02, new game → Track03, in-game menu
+  → Track02, closing the menu resumes Track03 at the saved position, savegame
+  load resumes the stored track;
 - mixer: CD line, volume control, set/get round trip, unknown line rejected.
 
-Result on 2026-11-25 (Wine 11.21, Linux): 42/42 passed.
+Result on 2026-11-25 (Wine 11.21, Linux): 52/52 passed.
 
 Not verified yet (no Windows/Proton machine and no full in-game run here):
 
