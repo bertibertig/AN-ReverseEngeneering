@@ -51,20 +51,20 @@ fi
 
 AN_OGGMM_TRACE="${AN_OGGMM_TRACE:-1}" sh tools/build_oggmm.sh "$run_dir/oggmm.dll" >/dev/null
 
-gcc_include="$(gcc -print-file-name=include)"
+. "$(cd "$(dirname "$0")" && pwd)/wine_paths.sh"
 clang --target=i686-windows-gnu -mwindows \
   -o "$run_dir/test_oggmm.exe" \
   audio/test_oggmm.c \
-  -I/usr/include/wine/windows \
+  -I"$wine_include" \
   -isystem /usr/include \
-  -isystem "$gcc_include" \
+  -isystem "$compiler_include" \
   -fuse-ld=lld \
   -Wall -Wextra \
   -nostdlib \
   -Wl,--entry,_test_entry@4 \
-  /usr/lib/wine/i386-windows/libwinecrt0.a \
-  /usr/lib/wine/i386-windows/libkernel32.a \
-  /usr/lib/wine/i386-windows/libuser32.a
+  "$wine_libdir"/libwinecrt0.a \
+  "$wine_libdir"/libkernel32.a \
+  "$wine_libdir"/libuser32.a
 
 for dll in libogg-0.dll libvorbis-0.dll libvorbisfile-3.dll; do
   ln -s "$bin_dir/$dll" "$run_dir/$dll"
