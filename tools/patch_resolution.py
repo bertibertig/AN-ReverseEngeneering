@@ -268,6 +268,46 @@ def label_helper_va() -> int:
     return CAVE_VA + LABEL_HELPER_OFFSET
 
 
+# The gameplay transition (0x00484149) switches the display only for one
+# hard-coded mode: `if (width == 1024) initialize_graphics_resolution(1024,
+# 768, 16)`. Any other saved width kept the 800x600 menu mode while the
+# layout code already used the saved width, so 1920x1080 overflowed the
+# 800-pixel frame buffer (crash at 0x00433ba5). These sites turn the checks
+# into `width != 800` and pass the saved width/height instead of 1024x768.
+# The return-from-menu path (0x004298d6) rebuilds the layout for the same
+# condition.
+MODE_SWITCH_SITES = (
+    # (va, original bytes, patched bytes, description)
+    (0x00484158, "3d 00 04 00 00 74 1f", "3d 20 03 00 00 75 1f",
+     "transition: switch when width != 800"),
+    (0x00484173, "3d 00 04 00 00 75 1e", "3d 20 03 00 00 74 1e",
+     "transition: skip only when width == 800"),
+    (0x0048417E, "53 6a 10 68 00 03 00 00 68 00 04 00 00",
+     "53 6a 10 ff 35 a8 f3 4a 00 50 90 90 90",
+     "transition: initialize_graphics_resolution(width, [0x4af3a8], 16)"),
+    (0x004298D6, "81 f9 00 04 00 00 74 16", "81 f9 20 03 00 00 75 16",
+     "menu return: rebuild layout when width != 800"),
+)
+
+
+def mode_switch_ranges() -> list[tuple[int, int]]:
+    """File ranges changed by apply_mode_switch_fix (for the self-test)."""
+    return [(va - IMAGE_BASE, va - IMAGE_BASE + len(bytes.fromhex(new))) for va, _, new, _ in MODE_SWITCH_SITES]
+
+
+def apply_mode_switch_fix(data: bytearray) -> None:
+    for va, original, patched, description in MODE_SWITCH_SITES:
+        offset = va - IMAGE_BASE
+        old, new = bytes.fromhex(original), bytes.fromhex(patched)
+        assert len(old) == len(new), description
+        if data[offset : offset + len(old)] != old:
+            raise PatchError(f"Refusing to patch: unexpected bytes at 0x{va:08x} ({description})")
+    for va, original, patched, _ in MODE_SWITCH_SITES:
+        offset = va - IMAGE_BASE
+        new = bytes.fromhex(patched)
+        data[offset : offset + len(new)] = new
+
+
 def patch(source: Path, output: Path) -> None:
     check_paths(source, output)
     data = bytearray(source.read_bytes())
@@ -294,6 +334,7 @@ def patch(source: Path, output: Path) -> None:
     data[CAVE_FILE_OFFSET : CAVE_FILE_OFFSET + len(routine)] = routine
     data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(jump)] = jump
     data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(label_jump)] = label_jump
+    apply_mode_switch_fix(data)
 
     write_output(output, data)
     print(f"Wrote {output}")

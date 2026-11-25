@@ -4,7 +4,8 @@
 #   sh tools/test_proton.sh [options] [path/to/Alien Nations]
 #
 # Options:
-#   --variant ogg|widescreen|original   EXE to run (default ogg: widescreen +
+#   --variant ogg|widescreen|resolution|original
+#                                       EXE to run (default ogg: widescreen +
 #                                       OGG music + crash logger)
 #   --start tutorial|menu               tutorial: click Einspielermodus ->
 #                                       Einführung -> first mission after the
@@ -12,6 +13,10 @@
 #                                       menu: stay in the main menu
 #   --seconds N                         run time (default 100)
 #   --proton DIR                        Proton to use (default: newest found)
+#   --mode WxH                          preset the game's saved resolution in
+#                                       savegames\an.cfg (e.g. 1920x1080; needs an
+#                                       an.cfg from an earlier --keep run)
+#   --screen WxH                        Xvfb screen size (default 800x600)
 #   --keep DIR                          keep prefix/results in DIR (reused on
 #                                       the next run; saves the prefix setup)
 #
@@ -30,6 +35,8 @@ start=tutorial
 seconds=100
 proton=""
 keep=""
+mode=""
+screen=800x600
 game_dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,6 +45,8 @@ while [ $# -gt 0 ]; do
     --seconds) shift; seconds="$1" ;;
     --proton) shift; proton="$1" ;;
     --keep) shift; keep="$1" ;;
+    --mode) shift; mode="$1" ;;
+    --screen) shift; screen="$1" ;;
     -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) game_dir="$1" ;;
@@ -76,7 +85,27 @@ trap cleanup EXIT INT TERM
 # ---- game copy (symlinks) and EXE ----
 game="$run_dir/game"
 rm -rf "$game"
-mkdir -p "$game/Bin" "$game/savegames"
+# Savegames (and an.cfg) live in the run directory, so --keep runs share them.
+mkdir -p "$game/Bin" "$run_dir/savegames"
+ln -s "$run_dir/savegames" "$game/savegames"
+if [ -n "$mode" ]; then
+  [ -f "$run_dir/savegames/an.cfg" ] || { echo "--mode needs an an.cfg from an earlier --keep run" >&2; exit 2; }
+  python3 -I - "$run_dir/savegames/an.cfg" "$mode" <<'EOF'
+import struct, sys
+path, mode = sys.argv[1], sys.argv[2]
+width, height = (int(v) for v in mode.split("x"))
+data = bytearray(open(path, "rb").read())
+# load_display_config (0x0040db20) reads width (0x4af3a4) and height
+# (0x4af3a8) as consecutive 32-bit values, followed by one more 4-byte field.
+modes = [(800, 600), (1024, 768), (1920, 1080)]
+hits = [i for i in range(len(data) - 7) if struct.unpack_from("<II", data, i) in modes]
+if len(hits) != 1:
+    sys.exit(f"cannot locate the resolution in an.cfg ({len(hits)} candidates)")
+struct.pack_into("<II", data, hits[0], width, height)
+open(path, "wb").write(data)
+print(f"an.cfg: resolution set to {width}x{height} at offset {hits[0]}")
+EOF
+fi
 for entry in "$game_dir"/*; do
   case "$(basename "$entry")" in Bin|savegames) continue ;; esac
   ln -s "$entry" "$game/$(basename "$entry")"
@@ -97,6 +126,10 @@ case "$variant" in
     python3 "$repo/tools/patch_widescreen.py" --debug --source "$game_dir/Bin/AN.exe" \
       --output "$game/Bin/$exe" >/dev/null
     sh "$repo/tools/build_antrace.sh" "$game/Bin/antrace.dll" >/dev/null 2>&1 ;;
+  resolution)
+    exe=AN-test.exe
+    python3 "$repo/tools/patch_resolution.py" --source "$game_dir/Bin/AN.exe" \
+      --output "$game/Bin/$exe" >/dev/null ;;
   original)
     exe=AN.exe ;;
   *) echo "unknown variant: $variant" >&2; exit 2 ;;
@@ -121,7 +154,7 @@ sink_module="$(pactl load-module module-null-sink "sink_name=$sink_name" \
 export PULSE_SINK="$sink_name"
 display_number="${AN_TEST_DISPLAY:-93}"
 while [ -e "/tmp/.X11-unix/X$display_number" ]; do display_number=$((display_number + 1)); done
-Xvfb ":$display_number" -screen 0 800x600x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb ":$display_number" -screen 0 "${screen}x24" -nolisten tcp >/dev/null 2>&1 &
 xvfb_pid=$!
 export DISPLAY=":$display_number"
 sleep 1
@@ -129,14 +162,35 @@ parec --device="$sink_name.monitor" --format=s16le --rate=48000 --channels=2 --r
   >"$run_dir/audio.raw" &
 rec_pid=$!
 
-rm -f "$run_dir"/screen-*.png "$run_dir/AN-oggmm.log" "$run_dir/AN-crash.log"
+rm -f "$run_dir"/screen-*.png "$run_dir"/click-*.png "$run_dir/AN-oggmm.log" "$run_dir/AN-crash.log"
 (
+  # Menu coordinates are given in 800x600; Proton scales the 800x600 menu
+  # to the screen, keeping the aspect ratio (centered).
+  click() {
+    set -- $(python3 -I -c "import sys
+w, h = map(int, sys.argv[1].split('x')); x, y = int(sys.argv[2]), int(sys.argv[3])
+s = min(w / 800, h / 600)
+print(round((w - 800 * s) / 2 + x * s), round((h - 600 * s) / 2 + y * s))" "$screen" "$1" "$2")
+    xdotool mousemove "$1" "$2" click 1 2>/dev/null || true
+  }
   sleep 22; xdotool key Escape 2>/dev/null || true     # skip the intro video
   if [ "$start" = tutorial ]; then
-    sleep 10; xdotool mousemove 400 273 click 1        # Einspielermodus
-    sleep 5;  xdotool mousemove 394 339 click 1        # Einführung
-    sleep 5;  xdotool mousemove 391 338 click 1        # Einführung in die Steuerung
-    sleep 6;  xdotool mousemove 518 480 click 1        # OK in the briefing
+    sleep 10; click 400 273        # Einspielermodus
+    sleep 5;  click 394 339        # Einführung
+    sleep 5;  click 391 338        # Einführung in die Steuerung
+    sleep 6;  click 518 480        # OK in the briefing
+  fi
+  # Extra clicks in screen pixels after the start sequence, for mouse tests:
+  # AN_TEST_CLICKS="x,y x,y ..." (one every 6 s, screenshot click-N.png
+  # 3 s after each).
+  if [ -n "${AN_TEST_CLICKS:-}" ]; then
+    sleep 15
+    n=1
+    for pos in $AN_TEST_CLICKS; do
+      xdotool mousemove "${pos%,*}" "${pos#*,}" click 1 2>/dev/null || true
+      sleep 3; import -window root "$run_dir/click-$n.png" 2>/dev/null || true
+      sleep 3; n=$((n + 1))
+    done
   fi
 ) &
 (

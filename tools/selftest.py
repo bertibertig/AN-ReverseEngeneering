@@ -113,6 +113,7 @@ def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool,
         (pr.LABEL_PATCH_SITE_FILE_OFFSET, pr.LABEL_PATCH_SITE_FILE_OFFSET + 7),
         (pr.CAVE_FILE_OFFSET, pr.CAVE_FILE_OFFSET + len(pr.build_routine())),
     ]
+    allowed += pr.mode_switch_ranges()
     if widescreen:
         allowed += [
             (pw.UI_PATCH_SITE_FILE_OFFSET, pw.UI_PATCH_SITE_FILE_OFFSET + 7),
@@ -160,6 +161,10 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
 
     check(jump_target(patched, pr.PATCH_SITE_VA) == pr.CAVE_VA, f"{name}: resolution hook targets cave")
     check(jump_target(patched, pr.LABEL_PATCH_SITE_VA) == pr.label_helper_va(), f"{name}: label hook targets helper")
+    for va, _, new_bytes, description in pr.MODE_SWITCH_SITES:
+        expected = bytes.fromhex(new_bytes)
+        offset = va - pr.IMAGE_BASE
+        check(patched[offset:offset + len(expected)] == expected, f"{name}: mode switch fix ({description})")
     if widescreen:
         check(jump_target(patched, pw.UI_PATCH_SITE_VA) == pw.UI_CAVE_VA, f"{name}: UI hook targets cave")
         check(jump_target(patched, pw.BACKGROUND_PATCH_SITE_VA) == pw.BACKGROUND_CAVE_VA,

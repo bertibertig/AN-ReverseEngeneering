@@ -73,6 +73,16 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] `install.sh --uninstall` entfernt Präfix, Starter, Menüeintrag und Icon und sichert die Spielstände
 - [ ] Wayland-Session (XWayland) und X11-Session getestet
 
+## 1920×1080 im Spiel (Moduswechsel-Fix, `tools/patch_resolution.py`, noch nicht committet)
+
+- [ ] Gespeichert 1920×1080: Partie starten ohne Absturz (vorher `c0000005` bei `0x00433ba5`) (Win / Wine / Proton)
+      — Proton (headless, 2026-11-25): Tutorial-Mission läuft, mehr Spielwelt sichtbar, Seitenleiste rechts
+- [ ] Maus trifft bei 1920×1080 Karte und Seitenleiste
+      — Proton (headless, 2026-11-25): Klick auf Rathaus wählt es aus
+- [ ] Seitenleiste bei 1920: Hintergrundgrafik fehlt (Rahmen/Steinwand) – bekannt, offen
+- [ ] Auflösung im Optionsmenü während der Partie auf 1920×1080 umschalten: kein Absturz, Moduswechsel greift
+- [ ] 1024×768 unverändert wie im Original
+
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
 - [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain

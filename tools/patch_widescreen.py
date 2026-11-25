@@ -27,6 +27,7 @@ from patch_resolution import (
     ORIGINAL_SHA256,
     PATCH_SITE_FILE_OFFSET,
     PATCH_SITE_VA,
+    apply_mode_switch_fix,
     build_routine,
     label_helper_va,
     rel32,
@@ -321,6 +322,7 @@ def patch(
     data[STARTUP_HEIGHT_SITE_FILE_OFFSET : STARTUP_HEIGHT_SITE_FILE_OFFSET + len(preserve_saved_height)] = preserve_saved_height
     data[STARTUP_WIDTH_SITE2_FILE_OFFSET : STARTUP_WIDTH_SITE2_FILE_OFFSET + len(preserve_saved_width)] = preserve_saved_width
     data[STARTUP_HEIGHT_SITE2_FILE_OFFSET : STARTUP_HEIGHT_SITE2_FILE_OFFSET + len(preserve_saved_height)] = preserve_saved_height
+    apply_mode_switch_fix(data)
     if audio_proxy:
         replace_import_dll(data, AUDIO_IMPORT_NAME, AUDIO_PROXY_NAME)
     if debug_trace:

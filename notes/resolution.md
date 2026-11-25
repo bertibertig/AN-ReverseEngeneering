@@ -99,6 +99,21 @@ original startup defaults.
 This is a centralized first UI pass. It does not yet verify every custom draw
 path, movie surface, mouse-coordinate conversion, or game-world camera path.
 
+## Mode switch for widths other than 1024 (2026-11-25)
+
+The gameplay transition at `0x00484149` called
+`initialize_graphics_resolution(1024, 768, 16)` only when the saved width was
+1024. With 1920 the display stayed in the 800x600 menu mode while the layout
+already used 1920, and `0x00433ad0` copied a 1728x1080 map region into the
+800-pixel frame buffer (crash at `0x00433ba5`, game start at 1920x1080).
+`apply_mode_switch_fix` (`tools/patch_resolution.py`, used by both patchers)
+turns the checks at `0x00484158`/`0x00484173`/`0x004298d6` into
+`width != 800` and passes the saved width/height. Result under Proton: the
+engine lays out 1920x1080 natively like 1024x768 (more visible world, side
+panel at the right edge, no scaling); mouse clicks hit 1:1. The widescreen UI
+scaler makes no visible difference in gameplay. Open: the side panel's
+background art (frames, stone wall) is not drawn at 1920.
+
 ## Code caves and the Windows loader (2026-11-25)
 
 All caves (`0x004a4690`, `0x004a4800`, `0x004a4a00`) lie in the zero padding
