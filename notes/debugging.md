@@ -1,0 +1,35 @@
+# Crash Diagnostics
+
+The diagnostic build replaces the executable's `MSVFW32.dll` import with
+`antrace.dll`. The proxy forwards `ICOpen` and `ICClose` to the real
+`msvfw32.dll` and installs an unhandled-exception handler. It does not change
+the game's video behavior.
+
+Build and generate the audio diagnostic executable with:
+
+```sh
+sh tools/build_antrace.sh
+python3 tools/patch_widescreen.py --debug --audio \
+  --output patches/AN-widescreen-debug-ogg-1920x1080.exe
+```
+
+Place these files together in the game's `Bin` directory:
+
+- `AN-widescreen-debug-ogg-1920x1080.exe`
+- `antrace.dll`
+- `oggmm.dll` when testing audio
+
+For audio-specific tracing, build a logging proxy and use it under the name
+`oggmm.dll`:
+
+```sh
+AN_OGGMM_TRACE=1 sh tools/build_oggmm.sh patches/oggmm-trace.dll
+cp patches/oggmm-trace.dll "Alien Nations/Bin/oggmm.dll"
+```
+
+This writes `AN-oggmm.log` beside the proxy and records MCI commands,
+Vorbis-open/decode failures, and `waveOut` errors.
+
+After a crash, inspect `AN-crash.log`. The `EIP` value can be mapped to the
+Ghidra listing or the corresponding patched executable. The diagnostic DLL is
+also built as a PE32 Windows XP 5.1 DLL.

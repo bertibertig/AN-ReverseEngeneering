@@ -1,0 +1,35 @@
+# Copyrighted game files: never commit anything from the installed game.
+/Alien Nations/
+Alien Nations/
+
+# Ghidra project state and generated analysis artifacts
+ghidra-project/
+*.gpr
+*.rep/
+
+# Any binary, game asset or generated patch output
+*.exe
+*.dll
+*.ogg
+*.avi
+*.wav
+*.mdb
+*.gdb
+*.dvm
+*.dvf
+*.gd
+*.os
+*.zip
+*.pdf
+*.ico
+patches/
+
+# Logs and runtime output
+*.log
+*.cfg
+
+# Local notes and temporary exports
+notes/.cache/
+exports/
+__pycache__/
+*.pyc

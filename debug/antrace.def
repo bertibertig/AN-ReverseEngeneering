@@ -1,0 +1,4 @@
+LIBRARY antrace.dll
+EXPORTS
+    ICClose=msvfw32.ICClose
+    ICOpen=msvfw32.ICOpen

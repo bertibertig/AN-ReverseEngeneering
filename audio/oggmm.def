@@ -1,0 +1,22 @@
+LIBRARY oggmm.dll
+EXPORTS
+    mciSendCommandA=mciSendCommandA@16
+    mixerGetNumDevs=winmm.mixerGetNumDevs
+    mixerOpen=winmm.mixerOpen
+    mixerGetLineInfoA=winmm.mixerGetLineInfoA
+    timeSetEvent=winmm.timeSetEvent
+    mmioClose=winmm.mmioClose
+    timeKillEvent=winmm.timeKillEvent
+    mixerClose=winmm.mixerClose
+    mixerSetControlDetails=winmm.mixerSetControlDetails
+    timeGetTime=winmm.timeGetTime
+    mmioSeek=winmm.mmioSeek
+    mmioRead=winmm.mmioRead
+    mmioDescend=winmm.mmioDescend
+    mmioOpenA=winmm.mmioOpenA
+    mmioAdvance=winmm.mmioAdvance
+    mmioGetInfo=winmm.mmioGetInfo
+    mixerGetLineControlsA=winmm.mixerGetLineControlsA
+    mixerGetControlDetailsA=winmm.mixerGetControlDetailsA
+    mmioAscend=winmm.mmioAscend
+    mmioSetInfo=winmm.mmioSetInfo

@@ -1,0 +1,96 @@
+# Resolution Investigation
+
+## Confirmed code path
+
+The display-mode toggle is the code around `0x0042b0f0`. In the original
+executable it does this:
+
+```text
+if (current_width == 800) {
+    next_width = 1024;
+    next_height = 768;
+} else {
+    next_width = 800;
+    next_height = 600;
+}
+```
+
+The chosen dimensions are written to globals `0x004af3a4` and `0x004af3a8`,
+then passed to `initialize_graphics_resolution` at `0x00486a30`.
+
+`select_directdraw_mode_by_width` at `0x0048cbe0` enumerates DirectDraw modes
+and checks the requested width plus 15/16-bit color depth. It does not contain
+an 800/1024 whitelist and does not compare the height, so the first extension
+can use `1920x1080` without changing that selector.
+
+The display configuration is persisted through `savegames\\an.cfg`; the
+loader and writer were renamed in the Ghidra project to
+`load_display_config` (`0x0040db20`) and `save_display_config`
+(`0x0040dce0`).
+
+## First patch
+
+`tools/patch_resolution.py` creates
+`patches/AN-resolution-1920x1080.exe` from the unmodified executable. It adds
+a third toggle state:
+
+```text
+800x600 -> 1024x768 -> 1920x1080 -> 800x600
+```
+
+The script validates the original SHA-256 and exact patch-site bytes, uses an
+unused zero-filled region in the executable's `.text` padding as a code cave,
+and refuses to overwrite an unexpected binary. The original `AN.exe` is never
+modified.
+
+The patched PE was smoke-tested under Wine with an Xvfb display. It reached
+the game's startup dialog and stayed alive until the test timeout without an
+immediate loader or crash error. The supplied directory is missing part of
+the installed GOG runtime configuration, so this did not exercise the actual
+in-game resolution toggle.
+
+## UI scaling pass
+
+`FUN_0048b500` is the shared final rectangle setter used by root screens,
+containers, and most widgets. `tools/patch_widescreen.py` redirects that
+function through a small wrapper which:
+
+- Computes `min(screen_width / 800, screen_height / 600)` in fixed-point.
+- Scales widget positions and dimensions using that factor.
+- Applies the letterbox offset only to root containers.
+- Keeps the original 4:3 aspect ratio in 16:9 modes.
+- Gates scaling on the active gameplay session and active DirectDraw surface,
+  leaving the main menu and in-game menu at 800x600.
+- Defers the resolution initializer in the option callback; the selected
+  dimensions are applied by the existing gameplay transition after the menu
+  closes.
+- Adds a dedicated `1920x1080` option label instead of reusing the existing
+  non-800 label.
+- Scales the derived rectangles used by the large game/background container,
+  not only ordinary widget rectangles.
+- Skips both scaling hooks when the gameplay session or active surface is not
+  initialized, avoiding early-startup divide-by-zero/invalid-surface paths.
+
+For 1920x1080, the logical 800x600 UI becomes 1440x1080 centered with 240
+pixels of black space on each side. The generated artifact is
+`patches/AN-widescreen-1920x1080.exe`.
+
+The menu behavior is intentionally different: main-menu and in-game-menu
+surfaces remain 800x600, while the selected mode is deferred until the
+gameplay transition completes. Returning to a menu therefore restores the
+original layout rather than moving menu controls into the widescreen area.
+
+Startup now preserves the saved width and height loaded from `savegames\\an.cfg`
+while still initializing the active menu surface at 800x600. The saved mode is
+then reused by the gameplay transition instead of being overwritten by the
+original startup defaults.
+
+This is a centralized first UI pass. It does not yet verify every custom draw
+path, movie surface, mouse-coordinate conversion, or game-world camera path.
+
+## Remaining work
+
+This first patch adds the display mode and surface dimensions. It does not yet
+rescale every legacy 800x600 user-interface coordinate or guarantee that every
+DirectDraw implementation exposes a 1920x1080 16-bit mode. Testing under the
+game runtime is required before treating widescreen rendering as complete.
