@@ -70,8 +70,24 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 
 - [ ] Debug-Variante startet normal; bei einem Absturz entsteht `AN-crash.log` neben der EXE
 
+## Native-Port-Hooks (`native/anhook.c`, `tools/patch_native.py`, Commits f8bea40, 2fb05bf)
+
+Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio` (oder
+`tools/patch_widescreen.py --native --audio`), EXE + `anhook.dll` + `oggmm.dll` nach `Bin`.
+
+- [ ] `AN-native-ogg.exe` startet, Intro, Hauptmenü erscheint; `AN-hook.log` meldet „1 of 1 hooks installed“ (Win / Wine / Proton)
+      — Wine (headless, 2026-11-25): Menü erreicht, 3 Aufrufe von 0x0048b520, 0 Abweichungen
+- [ ] Mit `AN_HOOK_VERIFY=1`: Menüs öffnen, Auflösung umschalten, Partie starten — Log zeigt keine `MISMATCH`-Zeile
+- [ ] Mit `AN_HOOK_ALL=1 AN_HOOK_VERIFY=1` eine Partie spielen (Karte scrollen, Siedler laufen lassen):
+      `tile_address` wird aufgerufen (Log zeigt Rastergröße), keine `MISMATCH`-Zeile, kein Absturz
+- [ ] `patch_widescreen.py --native --audio`: 1920×1080 + Hooks zusammen, Menü und Partie wie ohne Hooks
+- [ ] **Windows:** `anhook.dll` lädt (Druckdialog-Weiterleitung `PrintDlgA` stört nicht), Hooks aktiv
+- [ ] `AN_HOOK_DISABLE=1`: Log meldet „no hooks installed“, Spiel läuft normal
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
 - `sh tools/test_oggmm.sh`: 52 MCI/Mixer-Prüfungen unter Wine (stumm über Null-Sink)
 - `sh tools/test_oggmm.sh --volume`: Musikpegel bei 25 % = ¼ (gemessen 0,250)
+- `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
+- `sh tools/test_anhook.sh --game`: anhook.dll im laufenden Spiel bis zum Hauptmenü (Xvfb, Null-Sink), Verify-Modus ohne Abweichung

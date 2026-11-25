@@ -145,6 +145,8 @@ yourself if you want it.
 python3 tools/selftest.py        # all patch variants (needs local AN.exe)
 sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
 sh tools/test_oggmm.sh --volume  # measures the music volume scaling
+sh tools/test_anhook.sh          # reimplemented functions vs. original code
+sh tools/test_anhook.sh --game   # anhook.dll in the running game (Xvfb, silent)
 ```
 
 `tools/test_oggmm.sh` plays into a temporary PulseAudio/PipeWire null sink,
@@ -153,6 +155,23 @@ so the tests are silent; `AN_TEST_AUDIBLE=1` uses the normal output.
 The code caves of all patches lie in the zero padding behind the end of
 `.text`. The patchers extend the `.text` VirtualSize so the Windows loader
 maps them (Wine maps the whole page anyway, which hid this until now).
+
+## Native port (proof of concept)
+
+`notes/native-port.md` is the feasibility study for a native Linux port
+(inventory, architecture map, options, roadmap, risks). The first step is
+`anhook.dll` (`native/`): it replaces original functions of AN.exe with C
+code at load time, verified against the original.
+
+```sh
+sh tools/build_anhook.sh                     # patches/anhook.dll
+python3 tools/patch_native.py --audio        # patches/AN-native-ogg.exe
+python3 tools/patch_widescreen.py --native --audio   # widescreen + hooks
+```
+
+Put the EXE, `anhook.dll` (and `oggmm.dll` for `--audio`) into
+`Alien Nations/Bin`. `AN_HOOK_VERIFY=1` compares every call with the
+original code, `AN_HOOK_DISABLE=1` turns all hooks off; see `AN-hook.log`.
 
 ## MCP status
 
