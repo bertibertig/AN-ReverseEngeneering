@@ -76,7 +76,35 @@ def changed_ranges(original: bytes, patched: bytes) -> list[tuple[int, int]]:
     return ranges
 
 
-def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool) -> list[tuple[int, int]]:
+def import_name_ranges(original: bytes, audio: bool, debug: bool, native: bool) -> list[tuple[int, int]]:
+    ranges = []
+    for enabled, name in ((audio, b"WINMM.dll\x00"), (debug, b"MSVFW32.dll\x00"), (native, b"comdlg32.dll\x00")):
+        if enabled:
+            offset = original.index(name)
+            ranges.append((offset, offset + len(name)))
+    return ranges
+
+
+def check_imports(patched: bytes, name: str, audio: bool, debug: bool, native: bool) -> None:
+    dlls = [d.lower() for d in imported_dlls(patched)]
+    check(("oggmm.dll" in dlls) == audio and ("winmm.dll" in dlls) != audio, f"{name}: WinMM import as expected")
+    check(("antrace.dll" in dlls) == debug and ("msvfw32.dll" in dlls) != debug, f"{name}: MSVFW32 import as expected")
+    check(("anhook.dll" in dlls) == native and ("comdlg32.dll" in dlls) != native,
+          f"{name}: comdlg32 import as expected")
+
+
+def check_native_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool) -> None:
+    """patch_native.py changes nothing but import DLL names."""
+    ranges = changed_ranges(original, patched)
+    permitted = {o for start, end in import_name_ranges(original, audio, debug, True) for o in range(start, end)}
+    stray = [r for r in ranges if any(offset not in permitted for offset in range(*r))]
+    check(len(original) == len(patched), f"{name}: size unchanged")
+    check(not stray, f"{name}: only import names changed", ", ".join(f"0x{a:x}-0x{b:x}" for a, b in stray))
+    check_imports(patched, name, audio, debug, True)
+
+
+def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool,
+                   native: bool = False) -> list[tuple[int, int]]:
     text = next(s for s in pr.pe_sections(original) if s["name"] == ".text")
     header = int(text["header"]) + 8
     allowed = [
@@ -97,10 +125,7 @@ def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool) 
             (pw.STARTUP_WIDTH_SITE2_FILE_OFFSET, pw.STARTUP_WIDTH_SITE2_FILE_OFFSET + 6),
             (pw.STARTUP_HEIGHT_SITE2_FILE_OFFSET, pw.STARTUP_HEIGHT_SITE2_FILE_OFFSET + 6),
         ]
-    for enabled, name in ((audio, b"WINMM.dll\x00"), (debug, b"MSVFW32.dll\x00")):
-        if enabled:
-            offset = original.index(name)
-            allowed.append((offset, offset + len(name)))
+    allowed += import_name_ranges(original, audio, debug, native)
     return allowed
 
 
@@ -111,9 +136,10 @@ def jump_target(data: bytes, va: int) -> int:
     return va + 5 + struct.unpack_from("<i", data, offset + 1)[0]
 
 
-def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool, widescreen: bool) -> None:
+def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool, widescreen: bool,
+                  native: bool = False) -> None:
     ranges = changed_ranges(original, patched)
-    allowed = allowed_ranges(original, audio, debug, widescreen)
+    allowed = allowed_ranges(original, audio, debug, widescreen, native)
     permitted = {offset for start, end in allowed for offset in range(start, end)}
     stray = [r for r in ranges if any(offset not in permitted for offset in range(*r))]
     check(len(original) == len(patched), f"{name}: size unchanged")
@@ -143,9 +169,7 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
         check(jump_target(patched, bg_end) == pw.BACKGROUND_CONTINUE_VA,
               f"{name}: background cave returns to original code")
 
-    dlls = [d.lower() for d in imported_dlls(patched)]
-    check(("oggmm.dll" in dlls) == audio and ("winmm.dll" in dlls) != audio, f"{name}: WinMM import as expected")
-    check(("antrace.dll" in dlls) == debug and ("msvfw32.dll" in dlls) != debug, f"{name}: MSVFW32 import as expected")
+    check_imports(patched, name, audio, debug, native)
 
 
 def main() -> int:
@@ -170,6 +194,10 @@ def main() -> int:
             ("widescreen --audio", "patch_widescreen.py", ["--audio"], True, False, True),
             ("widescreen --debug", "patch_widescreen.py", ["--debug"], False, True, True),
             ("widescreen --debug --audio", "patch_widescreen.py", ["--debug", "--audio"], True, True, True),
+            ("widescreen --native --audio", "patch_widescreen.py", ["--native", "--audio"], True, False, True),
+            ("native", "patch_native.py", [], False, False, False),
+            ("native --audio", "patch_native.py", ["--audio"], True, False, False),
+            ("native --debug --audio", "patch_native.py", ["--debug", "--audio"], True, True, False),
         ]
         for name, script, extra, audio, debug, widescreen in variants:
             first = work / f"{name.replace(' ', '_')}-1.exe"
@@ -182,12 +210,15 @@ def main() -> int:
                 continue
             patched = first.read_bytes()
             check(patched == second.read_bytes(), f"{name}: deterministic output")
-            check_variant(original, patched, name, audio, debug, widescreen)
+            if script == "patch_native.py":
+                check_native_variant(original, patched, name, audio, debug)
+            else:
+                check_variant(original, patched, name, audio, debug, widescreen, "--native" in extra)
 
         # Error handling.
         wrong = work / "wrong.exe"
         wrong.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
-        for script in ("patch_resolution.py", "patch_widescreen.py"):
+        for script in ("patch_resolution.py", "patch_widescreen.py", "patch_native.py"):
             result = run(script, "--source", str(wrong), "--output", str(work / "out.exe"))
             check(result.returncode != 0 and "unexpected input SHA-256" in result.stderr
                   and "Traceback" not in result.stderr, f"{script}: wrong input hash refused")

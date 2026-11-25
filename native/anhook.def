@@ -1,0 +1,5 @@
+LIBRARY anhook.dll
+EXPORTS
+    ; AN.exe imports only PrintDlgA from comdlg32.dll; tools/patch_native.py
+    ; renames that import to anhook.dll.  Forward it to the system DLL.
+    PrintDlgA=comdlg32.PrintDlgA

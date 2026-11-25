@@ -64,6 +64,8 @@ AUDIO_IMPORT_NAME = b"WINMM.dll"
 AUDIO_PROXY_NAME = b"oggmm.dll"
 TRACE_IMPORT_NAME = b"MSVFW32.dll"
 TRACE_PROXY_NAME = b"antrace.dll"
+NATIVE_IMPORT_NAME = b"comdlg32.dll"
+NATIVE_PROXY_NAME = b"anhook.dll"
 
 
 class CodeBuilder:
@@ -234,7 +236,9 @@ def build_background_scaler() -> bytes:
     return builder.finish()
 
 
-def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bool = False) -> None:
+def patch(
+    source: Path, output: Path, audio_proxy: bool = False, debug_trace: bool = False, native_hooks: bool = False
+) -> None:
     check_paths(source, output)
     data = bytearray(source.read_bytes())
     digest = hashlib.sha256(data).hexdigest()
@@ -316,6 +320,8 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
         replace_import_dll(data, AUDIO_IMPORT_NAME, AUDIO_PROXY_NAME)
     if debug_trace:
         replace_import_dll(data, TRACE_IMPORT_NAME, TRACE_PROXY_NAME)
+    if native_hooks:
+        replace_import_dll(data, NATIVE_IMPORT_NAME, NATIVE_PROXY_NAME)
 
     write_output(output, data)
     print(f"Wrote {output}")
@@ -327,6 +333,8 @@ def patch(source: Path, output: Path, audio_proxy: bool = False, debug_trace: bo
         print("Redbook audio: WINMM.dll -> oggmm.dll proxy")
     if debug_trace:
         print("Crash tracing: MSVFW32.dll -> antrace.dll")
+    if native_hooks:
+        print("Native hooks: comdlg32.dll -> anhook.dll")
 
 
 def main() -> None:
@@ -353,8 +361,20 @@ def main() -> None:
         action="store_true",
         help="Install the antrace.dll unhandled-exception logger",
     )
+    parser.add_argument(
+        "--native",
+        action="store_true",
+        help="Load patches/anhook.dll (reimplemented functions) instead of comdlg32.dll",
+    )
     args = parser.parse_args()
     output = args.output
+    if output is None and args.native:
+        output = Path(
+            "patches/AN-widescreen-native"
+            + ("-debug" if args.debug else "")
+            + ("-ogg" if args.audio else "")
+            + "-1920x1080.exe"
+        )
     if output is None:
         output = Path(
             "patches/AN-widescreen-debug-ogg-1920x1080.exe"
@@ -366,7 +386,7 @@ def main() -> None:
             else "patches/AN-widescreen-1920x1080.exe"
         )
     try:
-        patch(args.source, output, args.audio, args.debug)
+        patch(args.source, output, args.audio, args.debug, args.native)
     except PatchError as error:
         raise SystemExit(f"error: {error}") from None
 
