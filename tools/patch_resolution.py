@@ -339,7 +339,7 @@ MODE_SWITCH_SITES = (
 
 # Side panel art. The panel (192 x screen height, class 0x004a61c8) loads the
 # sprite "INTERFACE%d" % width, and interface.gd only has INTERFACE800 and
-# INTERFACE1024 (192x600 and 192x768). For wider modes the name falls back to
+# INTERFACE1024 (192x600 and 192x768). Panels taller than 600 rows use
 # 1024, and the panel's draw method paints the 768-pixel sprite in parts: rows
 # 0..SPLIT, then the CHUNK rows above SPLIT as often as needed, then the rest
 # of the sprite, starting far enough above SPLIT to end at the bottom edge.
@@ -377,9 +377,10 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     code += bytes.fromhex("89 c3")  # mov ebx, eax (as in the original)
     code += bytes.fromhex("8b 44 24 18 2b 44 24 10")  # eax = b - t
     code += b"\x2d" + struct.pack("<I", PANEL_SPRITE_HEIGHT)  # sub eax, 768
-    code += bytes.fromhex("7f 00")  # jg tall
+    code += bytes.fromhex("3d") + struct.pack("<i", 600 - PANEL_SPRITE_HEIGHT)  # cmp eax, 600 - 768
+    code += bytes.fromhex("7f 00")  # jg scaled
     tall_fixup = len(code) - 1
-    # Original call: the panel is not taller than the sprite.
+    # Original call: panel of 600 rows with its own sprite.
     code += bytes.fromhex("8b 16 8d 44 24 0c 6a 00 50 8d 4c 24 14 53 51 8b ce ff 52 24")
     code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
     code[tall_fixup] = len(code) - (tall_fixup + 1)
@@ -456,13 +457,12 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
 
     helpers = []
-    for _, original, register in PANEL_NAME_SITES:
+    for _, _, register in PANEL_NAME_SITES:
         helpers.append(PANEL_CAVE_VA + len(code))
-        code += original  # mov reg, [0x4af3a4]
-        compare = bytes((0x81, 0xF8 | register))  # cmp reg, imm32
-        code += compare + struct.pack("<I", PANEL_SPRITE_WIDTH)
-        code += bytes.fromhex("76 05")  # jbe: 800 and 1024 have their own art
-        code += bytes((0xB8 | register,)) + struct.pack("<I", PANEL_SPRITE_WIDTH)
+        code += bytes((0xB8 | register,)) + struct.pack("<I", PANEL_SPRITE_WIDTH)  # mov reg, 1024
+        code += bytes.fromhex("81 3d 78 38 4b 00 58 02 00 00")  # cmp [0x4b3878], 600 (panel height)
+        code += bytes.fromhex("77 05")  # ja
+        code += bytes((0xB8 | register,)) + struct.pack("<I", 800)
         code += b"\xc3"
     return bytes(code), helpers
 

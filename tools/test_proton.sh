@@ -4,7 +4,7 @@
 #   sh tools/test_proton.sh [options] [path/to/Alien Nations]
 #
 # Options:
-#   --variant ogg|widescreen|resolution|original
+#   --variant ogg|view|widescreen|resolution|original
 #                                       EXE to run (default ogg: widescreen +
 #                                       OGG music + crash logger)
 #   --start tutorial|menu               tutorial: click Einspielermodus ->
@@ -111,7 +111,7 @@ for entry in "$game_dir"/*; do
   ln -s "$entry" "$game/$(basename "$entry")"
 done
 for entry in "$game_dir"/Bin/*; do
-  case "$(basename "$entry")" in *.log|AN-*.exe|oggmm.dll|antrace.dll|anhook.dll) continue ;; esac
+  case "$(basename "$entry")" in *.log|AN-*.exe|oggmm.dll|antrace.dll|anhook.dll|anvid.dll) continue ;; esac
   ln -s "$entry" "$game/Bin/$(basename "$entry")"
 done
 case "$variant" in
@@ -120,6 +120,13 @@ case "$variant" in
     python3 "$repo/tools/patch_widescreen.py" --audio --debug --source "$game_dir/Bin/AN.exe" \
       --output "$game/Bin/$exe" >/dev/null
     sh "$repo/tools/build_oggmm.sh" "$game/Bin/oggmm.dll" >/dev/null 2>&1
+    sh "$repo/tools/build_antrace.sh" "$game/Bin/antrace.dll" >/dev/null 2>&1 ;;
+  view)
+    exe=AN-test.exe
+    python3 "$repo/tools/patch_widescreen.py" --audio --debug --view --source "$game_dir/Bin/AN.exe" \
+      --output "$game/Bin/$exe" >/dev/null
+    sh "$repo/tools/build_oggmm.sh" "$game/Bin/oggmm.dll" >/dev/null 2>&1
+    sh "$repo/tools/build_anvid.sh" "$game/Bin/anvid.dll" >/dev/null 2>&1
     sh "$repo/tools/build_antrace.sh" "$game/Bin/antrace.dll" >/dev/null 2>&1 ;;
   widescreen)
     exe=AN-test.exe
@@ -181,13 +188,18 @@ print(round((w - 800 * s) / 2 + x * s), round((h - 600 * s) / 2 + y * s))" "$scr
     sleep 6;  click 518 480        # OK in the briefing
   fi
   # Extra clicks in screen pixels after the start sequence, for mouse tests:
-  # AN_TEST_CLICKS="x,y x,y key:Return ..." (one every 6 s, screenshot click-N.png
+  # AN_TEST_CLICKS="x,y key:Return wheel:up:x,y wheel:ctrl-up:x,y ..." (one every 6 s, screenshot click-N.png
   # 3 s after each).
   if [ -n "${AN_TEST_CLICKS:-}" ]; then
     sleep 15
     n=1
     for pos in $AN_TEST_CLICKS; do
       case "$pos" in
+        wheel:*) # wheel:DIRECTION:X,Y (up/down, one notch)
+          at="${pos##*:}"; case "$pos" in wheel:up:*) b=4 ;; *) b=5 ;; esac
+          case "$pos" in wheel:ctrl*) xdotool keydown ctrl; case "$pos" in *up:*) b=4 ;; esac ;; esac
+          xdotool mousemove "${at%,*}" "${at#*,}" click "$b" 2>/dev/null || true
+          case "$pos" in wheel:ctrl*) xdotool keyup ctrl ;; esac ;;
         key:*) xdotool key "${pos#key:}" 2>/dev/null || true ;;
         *) xdotool mousemove "${pos%,*}" "${pos#*,}" click 1 2>/dev/null || true ;;
       esac

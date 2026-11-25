@@ -75,21 +75,24 @@ def changed_ranges(original: bytes, patched: bytes) -> list[tuple[int, int]]:
     return ranges
 
 
-def import_name_ranges(original: bytes, audio: bool, debug: bool, native: bool) -> list[tuple[int, int]]:
+def import_name_ranges(original: bytes, audio: bool, debug: bool, native: bool, view: bool = False) -> list[tuple[int, int]]:
     ranges = []
-    for enabled, name in ((audio, b"WINMM.dll\x00"), (debug, b"MSVFW32.dll\x00"), (native, b"comdlg32.dll\x00")):
+    for enabled, name in ((audio, b"WINMM.dll\x00"), (debug, b"MSVFW32.dll\x00"), (native, b"comdlg32.dll\x00"),
+                          (view, b"DDRAW.dll\x00")):
         if enabled:
             offset = original.index(name)
             ranges.append((offset, offset + len(name)))
     return ranges
 
 
-def check_imports(patched: bytes, name: str, audio: bool, debug: bool, native: bool) -> None:
+def check_imports(patched: bytes, name: str, audio: bool, debug: bool, native: bool,
+                  view: bool = False) -> None:
     dlls = [d.lower() for d in imported_dlls(patched)]
     check(("oggmm.dll" in dlls) == audio and ("winmm.dll" in dlls) != audio, f"{name}: WinMM import as expected")
     check(("antrace.dll" in dlls) == debug and ("msvfw32.dll" in dlls) != debug, f"{name}: MSVFW32 import as expected")
     check(("anhook.dll" in dlls) == native and ("comdlg32.dll" in dlls) != native,
           f"{name}: comdlg32 import as expected")
+    check(("anvid.dll" in dlls) == view and ("ddraw.dll" in dlls) != view, f"{name}: DDRAW import as expected")
 
 
 def check_native_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool) -> None:
@@ -103,13 +106,13 @@ def check_native_variant(original: bytes, patched: bytes, name: str, audio: bool
 
 
 def allowed_ranges(original: bytes, audio: bool, debug: bool,
-                   native: bool = False) -> list[tuple[int, int]]:
+                   native: bool = False, view: bool = False) -> list[tuple[int, int]]:
     text = next(s for s in pr.pe_sections(original) if s["name"] == ".text")
     header = int(text["header"]) + 8
     allowed = [(header, header + 4)]
     for va, _, new, _ in pr.resolution_edits():
         allowed.append((va - pr.IMAGE_BASE, va - pr.IMAGE_BASE + len(new)))
-    allowed += import_name_ranges(original, audio, debug, native)
+    allowed += import_name_ranges(original, audio, debug, native, view)
     return allowed
 
 
@@ -121,9 +124,9 @@ def jump_target(data: bytes, va: int) -> int:
 
 
 def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool,
-                  native: bool = False) -> None:
+                  native: bool = False, view: bool = False) -> None:
     ranges = changed_ranges(original, patched)
-    allowed = allowed_ranges(original, audio, debug, native)
+    allowed = allowed_ranges(original, audio, debug, native, view)
     permitted = {offset for start, end in allowed for offset in range(start, end)}
     stray = [r for r in ranges if any(offset not in permitted for offset in range(*r))]
     check(len(original) == len(patched), f"{name}: size unchanged")
@@ -153,7 +156,7 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
         check(patched[offset:offset + 16] == original[offset:offset + 16],
               f"{name}: return address 0x{va:x} keeps the original code")
 
-    check_imports(patched, name, audio, debug, native)
+    check_imports(patched, name, audio, debug, native, view)
 
 
 def main() -> int:
@@ -179,6 +182,8 @@ def main() -> int:
             ("widescreen --debug", "patch_widescreen.py", ["--debug"], False, True),
             ("widescreen --debug --audio", "patch_widescreen.py", ["--debug", "--audio"], True, True),
             ("widescreen --native --audio", "patch_widescreen.py", ["--native", "--audio"], True, False),
+            ("widescreen --view --audio", "patch_widescreen.py", ["--view", "--audio"], True, False),
+            ("widescreen --view --debug --audio", "patch_widescreen.py", ["--view", "--debug", "--audio"], True, True),
             ("native", "patch_native.py", [], False, False),
             ("native --audio", "patch_native.py", ["--audio"], True, False),
             ("native --debug --audio", "patch_native.py", ["--debug", "--audio"], True, True),
@@ -197,7 +202,8 @@ def main() -> int:
             if script == "patch_native.py":
                 check_native_variant(original, patched, name, audio, debug)
             else:
-                check_variant(original, patched, name, audio, debug, "--native" in extra)
+                check_variant(original, patched, name, audio, debug, "--native" in extra,
+                              "--view" in extra)
 
         # Error handling.
         wrong = work / "wrong.exe"

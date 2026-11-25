@@ -1,0 +1,7 @@
+LIBRARY anvid.dll
+EXPORTS
+    ; tools/patch_widescreen.py renames the DDRAW.dll import of AN.exe to
+    ; anvid.dll; its three functions are forwarded to the system DLL.
+    DirectDrawCreate=ddraw.DirectDrawCreate
+    DirectDrawCreateClipper=ddraw.DirectDrawCreateClipper
+    DirectDrawEnumerateA=ddraw.DirectDrawEnumerateA

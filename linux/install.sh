@@ -26,7 +26,7 @@ Options:
                   falls back to the newest one if DIR disappears.
   --link          Symlink the game data instead of copying it (saves ~285 MB,
                   but the GOG folder must stay where it is).
-  --dll-dir DIR   Use prebuilt oggmm.dll and antrace.dll from DIR instead of
+  --dll-dir DIR   Use prebuilt oggmm.dll, anvid.dll and antrace.dll from DIR instead of
                   building them (for systems without mingw-w64 or
                   clang/lld/Wine headers).
   --check         Only check the dependencies.
@@ -161,10 +161,10 @@ check_toolchain() {
   if command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1 &&
      (. "$repo/tools/wine_paths.sh") >/dev/null 2>&1; then
     can_build_dlls=1
-    say "  ok      clang, lld and Wine headers for building oggmm.dll/antrace.dll"
+    say "  ok      clang, lld and Wine headers for building the DLLs"
   elif command -v i686-w64-mingw32-gcc >/dev/null 2>&1; then
     can_build_dlls=1
-    say "  ok      mingw-w64 for building oggmm.dll/antrace.dll"
+    say "  ok      mingw-w64 for building the DLLs"
   else
     say "  info    cannot build the DLLs here (needs mingw-w64, or clang + lld + Wine"
     say "          headers); use --dll-dir with DLLs built elsewhere from this repository"
@@ -370,11 +370,11 @@ esac
 
 check_dependencies || die "dependencies are missing (see above)"
 if [ -n "$dll_dir" ]; then
-  for dll in oggmm.dll antrace.dll; do
+  for dll in oggmm.dll anvid.dll antrace.dll; do
     [ -f "$dll_dir/$dll" ] || die "$dll not found in $dll_dir"
   done
 elif [ "$can_build_dlls" != 1 ]; then
-  die "cannot build oggmm.dll/antrace.dll here; install mingw-w64 or pass --dll-dir with prebuilt DLLs"
+  die "cannot build the DLLs here; install mingw-w64 or pass --dll-dir with prebuilt DLLs"
 fi
 
 # Verify the executable before touching anything.
@@ -437,17 +437,18 @@ else
 fi
 
 # ---- patched executable and DLLs ----
-python3 "$repo/tools/patch_widescreen.py" --audio \
+python3 "$repo/tools/patch_widescreen.py" --view --audio \
   --source "$source_dir/Bin/AN.exe" --output "$game/Bin/AN-patched.exe" >/dev/null
-python3 "$repo/tools/patch_widescreen.py" --audio --debug \
+python3 "$repo/tools/patch_widescreen.py" --view --audio --debug \
   --source "$source_dir/Bin/AN.exe" --output "$game/Bin/AN-patched-debug.exe" >/dev/null
 if [ -n "$dll_dir" ]; then
-  cp "$dll_dir/oggmm.dll" "$dll_dir/antrace.dll" "$game/Bin/"
+  cp "$dll_dir/oggmm.dll" "$dll_dir/anvid.dll" "$dll_dir/antrace.dll" "$game/Bin/"
 else
   sh "$repo/tools/build_oggmm.sh" "$game/Bin/oggmm.dll" >/dev/null
+  sh "$repo/tools/build_anvid.sh" "$game/Bin/anvid.dll" >/dev/null
   sh "$repo/tools/build_antrace.sh" "$game/Bin/antrace.dll" >/dev/null
 fi
-say "Built AN-patched.exe (widescreen + OGG music) and the proxy DLLs"
+say "Built AN-patched.exe (widescreen, UI scale/zoom, OGG music) and the proxy DLLs"
 
 # ---- prefix ----
 # Wine Mono/Gecko are not needed; disabling them also avoids install prompts
