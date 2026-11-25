@@ -23,7 +23,7 @@ Usage: alien-nations [options]
        alien-nations --steam [--debug] %command%
 
   --debug                 Start the diagnostic build: writes AN-crash.log on a
-                          crash and AN-oggmm.log (music/MCI trace); both are
+                          crash and AN-oggmm.log/AN-net.log (traces); all are
                           copied to the log folder after the game ends.
   --desktop[=WxH]         Run inside a Wine virtual desktop (default size
                           1920x1080). Use this if switching to the game's
@@ -128,8 +128,8 @@ if [ "$steam" = 1 ]; then
     echo "warning: STEAM_COMPAT_DATA_PATH is not set; select Proton as compatibility tool" >&2
   fi
   if [ "$AN_DEBUG" = 1 ]; then
-    export AN_OGGMM_TRACE=1
-    rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log"
+    export AN_OGGMM_TRACE=1 AN_NET_TRACE=1
+    rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log" "$game/Bin/AN-net.log"
     # Swap the EXE in Steam's command line for the diagnostic build.
     for arg in "$@"; do
       shift
@@ -203,8 +203,8 @@ done
 exe=AN-patched.exe
 if [ "$AN_DEBUG" = 1 ]; then
   exe=AN-patched-debug.exe
-  export AN_OGGMM_TRACE=1
-  rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log"
+  export AN_OGGMM_TRACE=1 AN_NET_TRACE=1
+  rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log" "$game/Bin/AN-net.log"
 fi
 
 cd "$game/Bin"
@@ -242,7 +242,7 @@ if [ "$AN_RUNNER" = wine ]; then
 fi
 
 if [ "$AN_DEBUG" = 1 ]; then
-  for file in AN-crash.log AN-oggmm.log; do
+  for file in AN-crash.log AN-oggmm.log AN-net.log; do
     if [ -f "$game/Bin/$file" ]; then
       cp "$game/Bin/$file" "$logs/${file%.log}-$stamp.log"
     fi

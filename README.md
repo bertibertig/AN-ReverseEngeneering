@@ -90,6 +90,18 @@ python3 tools/patch_widescreen.py --view --audio
 Both are limited by the resolution and saved in `savegames\an-view.ini`. See
 `notes/view.md` for details and limits.
 
+For LAN multiplayer over TCP instead of DirectPlay, add `--net` and put
+`annet.dll` beside the executable (`linux/install.sh` does both):
+
+```sh
+sh tools/build_annet.sh
+python3 tools/patch_widescreen.py --view --net --audio
+```
+
+Games in the network appear in the list by themselves; interrupted connections
+resume without losing anything. All players need the patched game, and the host
+must be reachable on TCP and UDP ports 47630-47637. See `notes/multiplayer.md`.
+
 For crash diagnostics, build the debug variant and place `antrace.dll` beside
 the executable:
 
@@ -140,8 +152,8 @@ What the installer does:
 - verifies the GOG `AN.exe` (SHA-256) before changing anything;
 - copies the game to `~/.local/share/alien-nations/game` (`--link` symlinks
   it instead; the GOG folder is never modified);
-- builds `AN-patched.exe` (widescreen, UI scale/zoom, OGG music) and
-  `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`anvid.dll`/`antrace.dll`
+- builds `AN-patched.exe` (widescreen, UI scale/zoom, TCP multiplayer, OGG music) and
+  `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`anvid.dll`/`annet.dll`/`antrace.dll`
   from this repository (`--dll-dir DIR` uses prebuilt ones instead);
 - creates its own prefix, `~/.local/share/alien-nations/proton-prefix`
   (Proton) or `.../prefix` (Wine; win32 where Wine supports it, otherwise
@@ -194,12 +206,13 @@ yourself if you want it.
 The same patches work on Windows 10/11. Build on Linux and copy to the game:
 
 ```sh
-python3 tools/patch_widescreen.py --view --audio --output patches/AN-patched.exe
+python3 tools/patch_widescreen.py --view --net --audio --output patches/AN-patched.exe
 sh tools/build_oggmm.sh            # patches/oggmm.dll
 sh tools/build_anvid.sh            # patches/anvid.dll
+sh tools/build_annet.sh            # patches/annet.dll
 ```
 
-Copy `AN-patched.exe`, `oggmm.dll` and `anvid.dll` into `Alien Nations\Bin` next to the
+Copy `AN-patched.exe`, `oggmm.dll`, `anvid.dll` and `annet.dll` into `Alien Nations\Bin` next to the
 GOG files (the original `AN.exe` stays untouched) and start `AN-patched.exe`.
 The DLLs build with clang + Wine headers (imports only kernel32, user32,
 winmm) or with mingw-w64 (`AN_DLL_TOOLCHAIN=mingw`, additionally uses the
@@ -211,6 +224,7 @@ Universal C Runtime that ships with Windows 10/11).
 python3 tools/selftest.py        # all patch variants (needs local AN.exe)
 sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
 sh tools/test_oggmm.sh --volume  # measures the music volume scaling
+sh tools/test_annet.sh           # multiplayer transport under Wine (--lan: with delay and loss)
 sh tools/test_anhook.sh          # reimplemented functions vs. original code
 sh tools/test_anhook.sh --game   # anhook.dll in the running game (Xvfb, silent)
 sh tools/test_proton.sh          # Proton: menu -> first mission, music check (silent)

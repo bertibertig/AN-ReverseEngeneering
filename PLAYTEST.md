@@ -126,6 +126,27 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
 - [ ] `--variant ogg` ohne `anvid.dll`: Seitenleiste wie vorher
       — Proton (headless, 2026-11-25): 1920×1080 und Musik ok
 
+## Mehrspieler über TCP (`net/annet.c`, `--net`, noch nicht committet)
+
+- [ ] Zwei Rechner im LAN: Verbindung „TCP/IP Verbindung“, Spiel erscheint ohne „Suchen“ in der Liste mit „(1/2)“ (Win↔Win, Win↔Proton, Proton↔Proton)
+      — Proton (headless, 2026-11-25): 2 und 3 Instanzen auf einem Rechner ok; getrennte Netzwerk-Namespaces nur mit Testprogramm ok
+- [ ] Windows-Firewall fragt beim ersten Start; nach Zulassen können andere beitreten
+- [ ] Host in `savegames\an-net.ini` eingetragen (`Hosts=`): Spiel erscheint auch ohne Broadcast (VPN)
+- [ ] Lobby: Volk gewählt, zurück, erneut beitreten; Spielerzahl in der Liste stimmt; Chat kommt bei allen an
+      — Proton (headless, 2026-11-25): ok
+- [ ] Partie zu dritt: Einheiten, Gebäude, Geld und Kämpfe auf allen Rechnern gleich; auch nach einer Stunde
+      — Proton (headless, 2026-11-25): Start, Bewegen und Siedlung gründen (2 Spieler); Objekttabellen aller Prozesse gleich, keine lange Partie
+- [ ] Spielgeschwindigkeit und Pause des Hosts wirken bei allen; Spiel läuft so flüssig wie allein
+- [ ] Netzwerkkabel/WLAN kurz trennen (< 30 s): Partie läuft danach weiter und holt auf
+      — Proton (headless, 2026-11-25): Socket gekappt und Client 16 s eingefroren ok
+- [ ] Spieler beendet: andere sehen die Meldung und spielen weiter; Host beendet: „Der Server hat die Session beendet!“; danach neues Spiel ohne Neustart, auch mit anderem Host
+      — Proton (headless, 2026-11-25): ok, auch nach Absturz (nach 30 s)
+- [ ] Spieler geht während des Ladens verloren: die anderen starten trotzdem (vorher ewiges Warten)
+      — Proton (headless, 2026-11-25): ok mit eingefrorenem Client
+- [ ] Mehrspieler-Spielstand speichern und laden
+- [ ] Einzelspieler mit `--net` unverändert
+      — Proton (headless, 2026-11-25): Tutorial 90 s ok
+
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
 - [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain
@@ -169,6 +190,7 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
 - `sh tools/test_oggmm.sh`: 52 MCI/Mixer-Prüfungen unter Wine (stumm über Null-Sink)
 - `sh tools/test_oggmm.sh --volume`: Musikpegel bei 25 % = ¼ (gemessen 0,250)
+- `sh tools/test_annet.sh` (auch `--lan`): Finden, Beitreten, 3000 Nachrichten je Richtung in Reihenfolge, Verbindungsabbrüche, Chat, Verlassen
 - `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
 - `sh tools/test_anhook.sh --game`: anhook.dll im laufenden Spiel bis zum Hauptmenü (Xvfb, Null-Sink), Verify-Modus ohne Abweichung
 - `sh tools/test_proton.sh`: Proton bis zur ersten Tutorial-Mission (Xvfb, Null-Sink), kein Absturz, Musik per Kreuzkorrelation erkannt (Menü Track02, Mission Track03)

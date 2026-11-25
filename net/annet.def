@@ -1,0 +1,8 @@
+LIBRARY annet.dll
+EXPORTS
+    ; tools/patch_widescreen.py --net renames the DPLAYX.dll import of AN.exe
+    ; to annet.dll. The game imports DirectPlayLobbyCreateA by ordinal 4.
+    DirectPlayLobbyCreateA=DirectPlayLobbyCreateA@20 @4
+    ; For net/test_annet.c only.
+    AnnetCreate=AnnetCreate@4
+    AnnetTestDrop=AnnetTestDrop@0

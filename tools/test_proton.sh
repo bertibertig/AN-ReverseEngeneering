@@ -4,7 +4,7 @@
 #   sh tools/test_proton.sh [options] [path/to/Alien Nations]
 #
 # Options:
-#   --variant ogg|view|widescreen|resolution|original
+#   --variant ogg|view|net|widescreen|resolution|original
 #                                       EXE to run (default ogg: widescreen +
 #                                       OGG music + crash logger)
 #   --start tutorial|menu               tutorial: click Einspielermodus ->
@@ -111,7 +111,7 @@ for entry in "$game_dir"/*; do
   ln -s "$entry" "$game/$(basename "$entry")"
 done
 for entry in "$game_dir"/Bin/*; do
-  case "$(basename "$entry")" in *.log|AN-*.exe|oggmm.dll|antrace.dll|anhook.dll|anvid.dll) continue ;; esac
+  case "$(basename "$entry")" in *.log|AN-*.exe|oggmm.dll|antrace.dll|anhook.dll|anvid.dll|annet.dll) continue ;; esac
   ln -s "$entry" "$game/Bin/$(basename "$entry")"
 done
 case "$variant" in
@@ -121,9 +121,11 @@ case "$variant" in
       --output "$game/Bin/$exe" >/dev/null
     sh "$repo/tools/build_oggmm.sh" "$game/Bin/oggmm.dll" >/dev/null 2>&1
     sh "$repo/tools/build_antrace.sh" "$game/Bin/antrace.dll" >/dev/null 2>&1 ;;
-  view)
+  view|net)
     exe=AN-test.exe
-    python3 "$repo/tools/patch_widescreen.py" --audio --debug --view --source "$game_dir/Bin/AN.exe" \
+    net=
+    [ "$variant" = view ] || { net=--net; sh "$repo/tools/build_annet.sh" "$game/Bin/annet.dll" >/dev/null 2>&1; }
+    python3 "$repo/tools/patch_widescreen.py" --audio --debug --view $net --source "$game_dir/Bin/AN.exe" \
       --output "$game/Bin/$exe" >/dev/null
     sh "$repo/tools/build_oggmm.sh" "$game/Bin/oggmm.dll" >/dev/null 2>&1
     sh "$repo/tools/build_anvid.sh" "$game/Bin/anvid.dll" >/dev/null 2>&1
