@@ -17,11 +17,13 @@ clang $trace_flags --target=i686-windows-gnu -shared \
   -isystem "$gcc_include" \
   -L/usr/lib/wine/i386-windows \
   -fuse-ld=lld \
+  -Wall -Wextra -Wno-unused-parameter \
   -nostdlib \
   -Wl,--major-os-version,5,--minor-os-version,1 \
   -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
   /usr/lib/wine/i386-windows/libwinecrt0.a \
   /usr/lib/wine/i386-windows/libkernel32.a \
+  /usr/lib/wine/i386-windows/libuser32.a \
   /usr/lib/wine/i386-windows/libwinmm.a
 
 file "$output"

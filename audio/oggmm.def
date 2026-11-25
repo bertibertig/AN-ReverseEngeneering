@@ -1,22 +1,25 @@
 LIBRARY oggmm.dll
 EXPORTS
+    ; Implemented here: MCI cdaudio emulation and the virtual CD mixer line.
     mciSendCommandA=mciSendCommandA@16
-    mixerGetNumDevs=winmm.mixerGetNumDevs
-    mixerOpen=winmm.mixerOpen
-    mixerGetLineInfoA=winmm.mixerGetLineInfoA
+    mixerGetNumDevs=mixerGetNumDevs@0
+    mixerOpen=mixerOpen@20
+    mixerClose=mixerClose@4
+    mixerGetLineInfoA=mixerGetLineInfoA@12
+    mixerGetLineControlsA=mixerGetLineControlsA@12
+    mixerGetControlDetailsA=mixerGetControlDetailsA@12
+    mixerSetControlDetails=mixerSetControlDetails@12
+    ; Forwarded to the system winmm.dll (this DLL is named oggmm.dll, so the
+    ; forwarders can never resolve to itself).
     timeSetEvent=winmm.timeSetEvent
-    mmioClose=winmm.mmioClose
     timeKillEvent=winmm.timeKillEvent
-    mixerClose=winmm.mixerClose
-    mixerSetControlDetails=winmm.mixerSetControlDetails
     timeGetTime=winmm.timeGetTime
+    mmioOpenA=winmm.mmioOpenA
+    mmioClose=winmm.mmioClose
     mmioSeek=winmm.mmioSeek
     mmioRead=winmm.mmioRead
     mmioDescend=winmm.mmioDescend
-    mmioOpenA=winmm.mmioOpenA
+    mmioAscend=winmm.mmioAscend
     mmioAdvance=winmm.mmioAdvance
     mmioGetInfo=winmm.mmioGetInfo
-    mixerGetLineControlsA=winmm.mixerGetLineControlsA
-    mixerGetControlDetailsA=winmm.mixerGetControlDetailsA
-    mmioAscend=winmm.mmioAscend
     mmioSetInfo=winmm.mmioSetInfo
