@@ -30,6 +30,13 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] Hauptmenü wird nicht doppelt/verschoben gezeichnet (unter Xvfb mit 24 Bit erschien das Menü
       zweimal nebeneinander, das Intro nur oben links; vermutlich Xvfb/16-Bit-DirectDraw, auf echtem Bildschirm prüfen)
 
+## Absturz beim Spielstart behoben (`tools/patch_widescreen.py`, Commit 0174810)
+
+- [ ] Einspielermodus → Einführung → Missionsliste erscheint, Mission startet ohne Absturz (Win / Wine / Proton)
+      — Proton (headless, 2026-11-25): Mission „Einführung in die Steuerung“ läuft, kein `AN-crash.log`
+- [ ] Endlosspiel und Kampagne starten, Spielstand laden: kein Absturz (vorher `c0000005` bei `0x00421C51`)
+- [ ] 1920×1080 in der Partie: Kartenansicht/Hintergrund wird weiterhin skaliert und zentriert
+
 ## PE-Fix Code-Caves (Commit fa41070)
 
 - [ ] **Windows:** gepatchte EXE startet und das Umschalten der Auflösung stürzt nicht ab
@@ -66,6 +73,26 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] `install.sh --uninstall` entfernt Präfix, Starter, Menüeintrag und Icon und sichert die Spielstände
 - [ ] Wayland-Session (XWayland) und X11-Session getestet
 
+## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
+
+- [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain
+- [ ] Installation mit Proton: Spiel startet über Startmenü-Eintrag, Intro, Hauptmenü, ohne Wine-Dialoge
+      — Proton (headless, 2026-11-25, GE-Proton11-12 + umu): Intro mit Ton erreicht
+- [ ] Menümusik ist Track02 und wiederholt sich; Partie spielt Track03 ff. (hörbar prüfen)
+      — Proton (headless, 2026-11-25): per Kreuzkorrelation Menü = Track02 (0,95), Mission = Track03 (0,99)
+- [ ] Soundeffekte im Spiel hörbar; Musik- und Effektlautstärke getrennt regelbar
+- [ ] Vollbild auf echtem Bildschirm: 800×600 wird von Proton sauber skaliert, nach dem Beenden stimmt die Desktop-Auflösung
+- [ ] 1920×1080 im Optionsmenü unter Proton; Maus trifft die Buttons
+- [ ] Alt-Tab raus und rein: Bild kommt zurück, Musik setzt fort
+- [ ] `alien-nations --desktop` unter Proton (virtueller Desktop) und wieder `--no-desktop`
+- [ ] Nach einem GE-Proton-Update (alte Version gelöscht) startet der Launcher mit der neuesten
+- [ ] Ohne umu-run (`proton run` direkt) startet das Spiel ebenfalls
+- [ ] **Steam:** Nicht-Steam-Spiel mit Startoption `alien-nations --steam %command%` + Proton: erster Start ohne „Couldn't open initialization-file!“
+      — simuliert (2026-11-25, leerer compatdata-Ordner): INI überlebt die Präfix-Erstellung, Hauptmenü erreicht
+- [ ] **Steam Deck / Big Picture:** Steuerung per Touchpad/Maus-Emulation brauchbar
+- [ ] `--steam --debug %command%` startet `AN-patched-debug.exe`; `AN-oggmm.log`/`AN-crash.log` liegen danach in `~/.local/share/alien-nations/game/Bin` (im Steam-Modus werden sie nicht in `logs/` kopiert)
+- [ ] DLLs mit mingw-w64 gebaut (`AN_DLL_TOOLCHAIN=mingw`): Musik läuft unter Proton und **Windows**
+
 ## Absturzdiagnose (`debug/antrace.c`, Commit b3d7cc5)
 
 - [ ] Debug-Variante startet normal; bei einem Absturz entsteht `AN-crash.log` neben der EXE
@@ -91,3 +118,5 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - `sh tools/test_oggmm.sh --volume`: Musikpegel bei 25 % = ¼ (gemessen 0,250)
 - `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
 - `sh tools/test_anhook.sh --game`: anhook.dll im laufenden Spiel bis zum Hauptmenü (Xvfb, Null-Sink), Verify-Modus ohne Abweichung
+- `sh tools/test_proton.sh`: Proton bis zur ersten Tutorial-Mission (Xvfb, Null-Sink), kein Absturz, Musik per Kreuzkorrelation erkannt (Menü Track02, Mission Track03)
+- `tools/selftest.py` prüft zusätzlich, dass der Code hinter jedem Cave-Rücksprung unverändert ist (Commit 0174810)
