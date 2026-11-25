@@ -336,6 +336,46 @@ static void test_mci(void) {
     check(mode == MCI_MODE_NOT_READY, "not ready after close", mode);
 }
 
+/* "volume" mode: the same 2.5 s passage of Track03 at full volume and then at
+ * 25 %, separated by silence, for an external recorder
+ * (tools/test_oggmm.sh --volume) to compare the levels. */
+static void volume_probe(HMODULE module) {
+    mixer_open_fn open = (mixer_open_fn)GetProcAddress(module, "mixerOpen");
+    mixer_details_fn set = (mixer_details_fn)GetProcAddress(module, "mixerSetControlDetails");
+    HMIXER mixer = 0;
+    MIXERCONTROLDETAILS details;
+    DWORD value;
+    MCI_OPEN_PARMSA parameters;
+    MCI_SET_PARMS set_format;
+
+    zero(&parameters, sizeof(parameters));
+    parameters.lpstrDeviceType = (LPCSTR)(DWORD_PTR)MCI_DEVTYPE_CD_AUDIO;
+    mci(0, MCI_OPEN, MCI_OPEN_TYPE | MCI_OPEN_TYPE_ID, (DWORD_PTR)&parameters);
+    zero(&set_format, sizeof(set_format));
+    set_format.dwTimeFormat = MCI_FORMAT_TMSF;
+    mci(parameters.wDeviceID, MCI_SET, MCI_SET_TIME_FORMAT, (DWORD_PTR)&set_format);
+    open(&mixer, 0, 0, 0, 0);
+    zero(&details, sizeof(details));
+    details.cbStruct = sizeof(details);
+    details.dwControlID = 1;
+    details.cChannels = 1;
+    details.cbDetails = sizeof(value);
+    details.paDetails = &value;
+
+    value = 0xffff;
+    set((HMIXEROBJ)mixer, &details, MIXER_OBJECTF_HMIXER);
+    play(parameters.wDeviceID, 3 | (0 << 8) | (20 << 16), 3 | (0 << 8) | (22 << 16));
+    Sleep(3500);
+    mci(parameters.wDeviceID, MCI_STOP, 0, 0);
+    Sleep(1500);
+    value = 0xffff / 4;
+    set((HMIXEROBJ)mixer, &details, MIXER_OBJECTF_HMIXER);
+    play(parameters.wDeviceID, 3 | (0 << 8) | (20 << 16), 3 | (0 << 8) | (22 << 16));
+    Sleep(3500);
+    mci(parameters.wDeviceID, MCI_CLOSE, 0, 0);
+    out("volume probe done\r\n");
+}
+
 /* Entry point (no CRT): see -Wl,--entry in tools/test_oggmm.sh. */
 DWORD WINAPI test_entry(void *unused) {
     HINSTANCE instance = GetModuleHandleA(0);
@@ -351,6 +391,16 @@ DWORD WINAPI test_entry(void *unused) {
     }
     mci = (mci_fn)GetProcAddress(module, "mciSendCommandA");
     check(mci != 0, "mciSendCommandA exported", 0);
+    if (mci != 0 && lstrlenA(GetCommandLineA()) > 0) {
+        const char *command = GetCommandLineA();
+        int index;
+        for (index = 0; command[index] != 0; ++index) {
+            if (lstrcmpA(command + index, "volume") == 0) {
+                volume_probe(module);
+                ExitProcess(0);
+            }
+        }
+    }
     check(GetProcAddress(module, "timeGetTime") != 0, "timeGetTime forwarded", 0);
     test_mixer(module);
     if (mci != 0) {
