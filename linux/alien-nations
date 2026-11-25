@@ -1,0 +1,120 @@
+#!/bin/sh
+# Launcher for Alien Nations installed by linux/install.sh.
+#
+#   alien-nations [--debug] [--desktop[=WIDTHxHEIGHT] | --no-desktop] [--winecfg]
+#
+# Settings can be made permanent in ~/.local/share/alien-nations/launcher.conf:
+#   AN_DESKTOP=1920x1080   # always use a Wine virtual desktop of this size
+#   AN_DEBUG=1             # always start the debug variant
+set -eu
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+base="$data_home/alien-nations"
+game="$base/game"
+logs="$base/logs"
+prefix="$base/prefix"
+
+usage() {
+  cat <<'EOF'
+Usage: alien-nations [options]
+
+  --debug                 Start the diagnostic build: writes AN-crash.log on a
+                          crash and AN-oggmm.log (music/MCI trace); both are
+                          copied to the log folder after the game ends.
+  --desktop[=WxH]         Run inside a Wine virtual desktop (default size
+                          1920x1080). Use this if switching to the game's
+                          16-bit 800x600 mode misbehaves on your desktop.
+  --no-desktop            Run without a virtual desktop (default).
+  --winecfg               Open winecfg for the game's Wine prefix.
+  -h, --help              Show this help.
+
+Logs: ~/.local/share/alien-nations/logs
+EOF
+}
+
+AN_DESKTOP=""
+AN_DEBUG=0
+if [ -f "$base/launcher.conf" ]; then
+  # shellcheck disable=SC1091
+  . "$base/launcher.conf"
+fi
+
+run_winecfg=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --debug) AN_DEBUG=1 ;;
+    --desktop) AN_DESKTOP=1920x1080 ;;
+    --desktop=*) AN_DESKTOP="${1#--desktop=}" ;;
+    --no-desktop) AN_DESKTOP="" ;;
+    --winecfg) run_winecfg=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ ! -f "$game/Bin/AN-patched.exe" ] || [ ! -d "$prefix/drive_c" ]; then
+  echo "Alien Nations is not installed. Run linux/install.sh from the repository first." >&2
+  exit 1
+fi
+case "$AN_DESKTOP" in
+  ""|[0-9]*x[0-9]*) ;;
+  *) echo "invalid desktop size: $AN_DESKTOP (expected WIDTHxHEIGHT)" >&2; exit 2 ;;
+esac
+
+export WINEPREFIX="$prefix"
+# Wine Mono/Gecko are not needed by the game; keep Wine from offering them,
+# and keep winemenubuilder from adding menu entries/file associations.
+export WINEDLLOVERRIDES="mscoree=;mshtml=;winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+export WINEDEBUG="${WINEDEBUG:--all}"
+
+if [ "$run_winecfg" = 1 ]; then
+  exec wine winecfg
+fi
+
+mkdir -p "$logs"
+stamp="$(date +%Y%m%d-%H%M%S)"
+log="$logs/alien-nations-$stamp.log"
+# Keep the 20 newest logs.
+ls -1t "$logs"/alien-nations-*.log 2>/dev/null | tail -n +20 | while IFS= read -r old; do
+  rm -f -- "$old"
+done
+
+exe=AN-patched.exe
+if [ "$AN_DEBUG" = 1 ]; then
+  exe=AN-patched-debug.exe
+  export AN_OGGMM_TRACE=1
+  rm -f -- "$game/Bin/AN-oggmm.log" "$game/Bin/AN-crash.log"
+fi
+
+cd "$game/Bin"
+{
+  echo "# Alien Nations $(date -Iseconds)"
+  echo "# $(wine --version 2>/dev/null || echo wine) prefix=$WINEPREFIX exe=$exe desktop=${AN_DESKTOP:-off}"
+} >"$log"
+
+# Virtual desktop: Wine 11 no longer starts a program through
+# "explorer /desktop=...", so set the prefix's default desktop instead
+# (the same setting winecfg writes) and clear it again when it is off.
+explorer_key='HKCU\Software\Wine\Explorer'
+if [ -n "$AN_DESKTOP" ]; then
+  wine reg add "$explorer_key" /v Desktop /d AlienNations /f >>"$log" 2>&1
+  wine reg add "$explorer_key\\Desktops" /v AlienNations /d "$AN_DESKTOP" /f >>"$log" 2>&1
+else
+  wine reg delete "$explorer_key" /v Desktop /f >/dev/null 2>&1 || true
+fi
+
+status=0
+wine "$exe" >>"$log" 2>&1 || status=$?
+# The game may leave helper processes behind; wait for the prefix to idle.
+wineserver -w 2>/dev/null || true
+
+if [ "$AN_DEBUG" = 1 ]; then
+  for file in AN-crash.log AN-oggmm.log; do
+    if [ -f "$game/Bin/$file" ]; then
+      cp "$game/Bin/$file" "$logs/${file%.log}-$stamp.log"
+    fi
+  done
+fi
+echo "# exit status $status" >>"$log"
+exit "$status"
