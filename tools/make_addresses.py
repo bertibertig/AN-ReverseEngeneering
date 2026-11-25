@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ("view/anview.c", "net/annet.c", "net/players.c", "tools/patch_resolution.py")
+SOURCES = ("view/anview.c", "net/annet.c", "tools/patch_resolution.py")
 RUN = 8
 LOW, HIGH = 0x401000, 0x540000
 

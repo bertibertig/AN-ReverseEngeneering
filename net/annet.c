@@ -54,7 +54,7 @@ struct membership { /* ip_mreq */
 #endif
 
 /* The two builds have different object types and cannot play together. */
-#define PROTOCOL ((uint8_t)(2 + (g_build == BUILD_GOLD ? 64 : 0)))
+#define PROTOCOL ((uint8_t)((g_players_patched ? 3 : 2) + (g_build == BUILD_GOLD ? 64 : 0)))
 
 #define I32(address) (*(volatile int32_t *)AT(address))
 #define U8(address) (*(volatile uint8_t *)AT(address))
@@ -181,6 +181,8 @@ static void trace(const char *format, ...) {
         CloseHandle(file);
     }
 }
+
+#include "players.c"
 
 /* ------------------------------------------------------------------- state */
 
@@ -2125,6 +2127,9 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
         an_detect_build();
         install();
         trace("annet loaded, game: %d", g_in_game);
+        if (g_in_game) {
+            trace("six players: %d patches", install_players());
+        }
     }
     return TRUE;
 }
