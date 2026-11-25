@@ -1,0 +1,61 @@
+# Playtest-Prüfliste
+
+Was beim Anspielen der gepatchten `AN.exe` geprüft werden soll. Jede Änderung
+an Patches oder Proxy-DLLs bekommt hier einen prüfbaren Punkt mit Commit-Hash.
+Abhaken (`[x]`) erst nach einem Test im echten Spiel, mit Plattform und Datum.
+
+Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
+**Proton** = Steam/Proton (Spiel als Nicht-Steam-Spiel).
+
+## Vorbereitung
+
+- Gepatchte EXE und die passenden DLLs (`oggmm.dll`, ggf. `antrace.dll`)
+  nach `Alien Nations/Bin` kopieren; die Original-`AN.exe` bleibt unverändert.
+- Unter Wine/Proton muss `%WINDIR%\AlienNations_usa.ini` mit
+  `[SearchPaths] HDDSearchPath=` und `CDSearchPath=` (Spielordner mit `\` am
+  Ende) existieren; sonst meldet das Spiel „Couldn't open initialization-file!“.
+
+## Auflösung (`tools/patch_resolution.py`, Commit b3d7cc5)
+
+- [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1920×1080 → 800×600 (Win / Wine / Proton)
+- [ ] Beschriftung zeigt „1920 x 1080“ bei der neuen Stufe
+
+## Widescreen / UI-Skalierung (`tools/patch_widescreen.py`, Commit b3d7cc5)
+
+- [ ] 1920×1080: Spiel-UI ist 4:3, gleichmäßig auf 1440×1080 skaliert, links/rechts je 240 px schwarz
+- [ ] Hauptmenü und Spielmenü bleiben 800×600; die gewählte Auflösung greift beim Zurückkehren ins Spiel
+- [ ] Gespeicherte Auflösung aus `savegames\an.cfg` bleibt nach Neustart erhalten
+- [ ] Mausklicks treffen die skalierten Buttons (Mauskoordinaten nicht geprüft!)
+- [ ] Kartenansicht/Hintergrund-Container korrekt skaliert, kein Absturz beim Spielstart
+- [ ] Hauptmenü wird nicht doppelt/verschoben gezeichnet (unter Xvfb mit 24 Bit erschien das Menü
+      zweimal nebeneinander, das Intro nur oben links; vermutlich Xvfb/16-Bit-DirectDraw, auf echtem Bildschirm prüfen)
+
+## PE-Fix Code-Caves (Commit fa41070)
+
+- [ ] **Windows:** gepatchte EXE startet und das Umschalten der Auflösung stürzt nicht ab
+      (vorher lagen die Code-Caves hinter `.text`-VirtualSize; Windows hätte dort Nullen geladen)
+
+## OGG-Musik (`audio/oggmm.c`, Commits c42f4de, 3fcbbce)
+
+- [ ] Hauptmenü spielt Track02 und wiederholt ihn nach dem Ende (Win / Wine / Proton)
+      — Wine (headless, 2026-11-25): Spiel fordert Track 2→2 an, Decoder startet; Hören und Schleife noch offen
+- [ ] Neues Spiel startet mit Track03, danach Track04 … Track11 nacheinander, dann wieder Track03
+- [ ] Spielmenü während der Partie öffnen → Track02; Menü schließen → Spielmusik läuft an der alten Stelle weiter
+- [ ] Spielstand laden → Musik setzt beim im Spielstand gespeicherten Track ein
+- [ ] Musik-Lautstärkeregler im Spiel ändert nur die Musik (nicht Effekte, nicht die Systemlautstärke)
+- [ ] Lautstärke 0 pausiert die Musik, Hochregeln setzt sie fort
+- [ ] Musik-Option aus/an im Optionsmenü stoppt bzw. startet die Musik
+- [ ] Alt-Tab aus dem Spiel pausiert die Musik, Zurückwechseln setzt sie an der gleichen Stelle fort
+- [ ] Kein Knacken/Stottern, keine Lücke beim Trackwechsel
+- [ ] Spiel beenden: kein Hänger, keine Musik läuft weiter
+- [ ] Lautstärke bleibt nach Neustart erhalten (das Spiel speichert sie in `an.cfg`)
+
+## Absturzdiagnose (`debug/antrace.c`, Commit b3d7cc5)
+
+- [ ] Debug-Variante startet normal; bei einem Absturz entsteht `AN-crash.log` neben der EXE
+
+## Automatisch geprüft (kein Playtest nötig)
+
+- `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
+- `sh tools/test_oggmm.sh`: 52 MCI/Mixer-Prüfungen unter Wine (stumm über Null-Sink)
+- `sh tools/test_oggmm.sh --volume`: Musikpegel bei 25 % = ¼ (gemessen 0,250)

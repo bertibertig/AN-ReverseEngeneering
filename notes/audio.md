@@ -156,10 +156,24 @@ call sequence and checks 52 results, including:
 
 Result on 2026-11-25 (Wine 11.21, Linux): 52/52 passed.
 
-Not verified yet (no Windows/Proton machine and no full in-game run here):
+`sh tools/test_oggmm.sh --volume` records the null sink while the same
+Track03 passage plays at 100 % and at 25 % mixer volume: measured level ratio
+0.250.
 
-- music inside the actual game, the loop after the last track, the menu
-  track, the in-game music slider and pause on Alt-Tab;
+All tests play into a temporary PulseAudio/PipeWire null sink, so nothing is
+audible on the user's output.
+
+In-game smoke test (Wine 11.21, isolated `WINEPREFIX` with
+`AlienNations_usa.ini`, headless Xvfb, audio into a null sink):
+`AN-widescreen-ogg-1920x1080.exe` + `oggmm.dll` start, play the intro and
+reach the main menu. The proxy log shows the expected sequence `MCI_OPEN` →
+`MCI_SET` TMSF → `MCI_STOP` → `MCI_STATUS` → mixer volume → `MCI_PLAY`
+track 2 to track 2 (menu music), and the decoder starts without errors.
+
+Not verified yet (no Windows/Proton machine; no interactive game session):
+
+- in-game music after starting a match, the loop after the last track, the
+  in-game music slider and pause on Alt-Tab inside the real game;
 - real Windows 10/11 (forwarders to the system `winmm.dll`, DLL search
   order), Proton, and other Wine versions.
 

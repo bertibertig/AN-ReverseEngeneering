@@ -11,6 +11,11 @@ Alien Nations (Die Völker), with the primary executable at
 - `ghidra-project/`: local Ghidra project database. It is intentionally
   ignored by Git because Ghidra stores generated state and lock files there.
 - `notes/`: analysis notes and investigation checklists.
+- `PLAYTEST.md`: what to check when playing a patched build (Playtest-Prüfliste).
+
+Only own sources are tracked in Git. The game files (`Alien Nations/`) are
+copyrighted and, like the Ghidra project, generated patches and DLLs, are
+excluded by `.gitignore`.
 
 ## Ghidra project
 
@@ -37,7 +42,8 @@ python3 tools/patch_resolution.py
 
 This writes `patches/AN-resolution-1920x1080.exe` and adds the resolution
 cycle `800x600 -> 1024x768 -> 1920x1080 -> 800x600`. The patcher validates the
-input SHA-256 and refuses to patch a different executable build. See
+input SHA-256 and the patch-site bytes, refuses to patch a different
+executable build, and refuses to overwrite the source executable. See
 `notes/resolution.md` for the reverse-engineering evidence and current
 limitations.
 
@@ -78,6 +84,21 @@ Run that variant from the game directory. It writes `AN-crash.log` next to
 the executable when Windows raises an unhandled exception, including the
 exception address, x86 registers, and a stack sample. The non-audio debug
 variant is `patches/AN-widescreen-debug-1920x1080.exe`.
+
+## Self-tests
+
+```sh
+python3 tools/selftest.py        # all patch variants (needs local AN.exe)
+sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
+sh tools/test_oggmm.sh --volume  # measures the music volume scaling
+```
+
+`tools/test_oggmm.sh` plays into a temporary PulseAudio/PipeWire null sink,
+so the tests are silent; `AN_TEST_AUDIBLE=1` uses the normal output.
+
+The code caves of all patches lie in the zero padding behind the end of
+`.text`. The patchers extend the `.text` VirtualSize so the Windows loader
+maps them (Wine maps the whole page anyway, which hid this until now).
 
 ## MCP status
 

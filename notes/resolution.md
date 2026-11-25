@@ -88,6 +88,17 @@ original startup defaults.
 This is a centralized first UI pass. It does not yet verify every custom draw
 path, movie surface, mouse-coordinate conversion, or game-world camera path.
 
+## Code caves and the Windows loader (2026-11-25)
+
+All caves (`0x004a4690`, `0x004a4800`, `0x004a4a00`) lie in the zero padding
+after the end of `.text` (VirtualSize `0xa368a`, so `.text` ends at
+`0x004a468a`; raw size `0xa4000`). Windows maps a section only up to its
+VirtualSize and zero-fills the rest of the page, so the hooks would have
+jumped into zeros on real Windows. Wine maps whole file pages, which is why
+the Wine smoke tests passed. Both patchers now raise the `.text` VirtualSize
+to cover the caves (`0xa3b10`); SizeOfImage does not change because `.text`
+still ends before `.rdata` at `0x004a5000`. `tools/selftest.py` checks this.
+
 ## Remaining work
 
 This first patch adds the display mode and surface dimensions. It does not yet
