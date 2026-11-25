@@ -18,13 +18,10 @@ from pathlib import Path
 ORIGINAL_SHA256 = "d58e6b895944915cd6f8ced82f70f7c516f07ac92d567b369afe4982b6d5e060"
 IMAGE_BASE = 0x00400000
 PATCH_SITE_VA = 0x0042B0F0
-PATCH_SITE_FILE_OFFSET = PATCH_SITE_VA - IMAGE_BASE
 CAVE_VA = 0x004A4690
-CAVE_FILE_OFFSET = CAVE_VA - IMAGE_BASE
 MODE_SELECTOR_VA = 0x0048CBE0
 CONTINUE_VA = 0x0042B12C
 LABEL_PATCH_SITE_VA = 0x0042B15A
-LABEL_PATCH_SITE_FILE_OFFSET = LABEL_PATCH_SITE_VA - IMAGE_BASE
 LABEL_CONTINUE_VA = 0x0042B186
 EXPECTED_LABEL_SITE = bytes.fromhex("81 3d a4 f3 4a 00 20")
 LABEL_HELPER_OFFSET = 0
@@ -198,6 +195,14 @@ def build_routine() -> bytes:
     call_va = CAVE_VA + len(code)
     emit(b"\xe8" + rel32(call_va, 5, MODE_SELECTOR_VA))
     emit(bytes.fromhex("83 c4 08"))
+    # A display without 1920 must not get stuck at 1024: wrap around to 800.
+    emit(bytes.fromhex("84 c0"))  # test al, al
+    short_jump(0x75, "done")
+    emit(bytes.fromhex("81 fe 80 07 00 00"))  # cmp esi, 1920
+    short_jump(0x75, "done")
+    emit(bytes.fromhex("be 20 03 00 00 bf 58 02 00 00"))
+    short_jump(0xEB, "mode_check")
+    label("done")
     jump_va = CAVE_VA + len(code)
     emit(b"\xe9" + rel32(jump_va, 5, CONTINUE_VA))
 
@@ -290,25 +295,143 @@ MODE_SWITCH_SITES = (
 )
 
 
-def mode_switch_ranges() -> list[tuple[int, int]]:
-    """File ranges changed by apply_mode_switch_fix (for the self-test)."""
-    return [(va - IMAGE_BASE, va - IMAGE_BASE + len(bytes.fromhex(new))) for va, _, new, _ in MODE_SWITCH_SITES]
+# Side panel art. The panel (192 x screen height, class 0x004a61c8) loads the
+# sprite "INTERFACE%d" % width, and interface.gd only has INTERFACE800 and
+# INTERFACE1024 (192x600 and 192x768). For wider modes the name falls back to
+# 1024, and the panel's draw method paints the 768-pixel sprite twice: the
+# upper part at the top and the lower part against the bottom edge, joined at
+# PANEL_SPLIT (a row of the stone wall where the seam is least visible). The
+# draw call takes a destination and a source rectangle and stretches between
+# them, so both always have the same size. The lower part starts at sprite row
+# PANEL_SPLIT - (height - 768), which is stone wall up to height 1120.
+PANEL_CAVE_VA = 0x004A4800
+PANEL_SPRITE_WIDTH = 1024
+PANEL_SPRITE_HEIGHT = 768
+PANEL_SPLIT = 698
+PANEL_DRAW_SITE_VA = 0x0042497B
+PANEL_DRAW_CONTINUE_VA = 0x00424991
+EXPECTED_PANEL_DRAW_SITE = bytes.fromhex(
+    "8b 16"  # mov edx, [esi]           (esi = canvas)
+    "8b d8"  # mov ebx, eax             (eax = sprite)
+    "8d 44 24 0c"  # lea eax, [esp+0xc] (panel rectangle)
+    "6a 00 50 8d 4c 24 14 53 51 8b ce ff 52 24"  # canvas->draw(&dest, sprite, &source, 0)
+)
+# sprintf(name, "INTERFACE%d", [0x4af3a4]): new game and return from the menu
+PANEL_NAME_SITES = (
+    # (va, original bytes, register: 0 = eax, 2 = edx)
+    (0x00483E80, bytes.fromhex("8b 15 a4 f3 4a 00"), 2),
+    (0x0042992A, bytes.fromhex("a1 a4 f3 4a 00"), 0),
+)
 
 
-def apply_mode_switch_fix(data: bytearray) -> None:
+def build_panel_routine() -> tuple[bytes, list[int]]:
+    """Return the panel cave and the addresses of its sprite-name helpers."""
+
+    code = bytearray()
+    # On entry: esi = canvas, eax = sprite, rectangle (l, t, r, b) at [esp+0xc].
+    code += bytes.fromhex("89 c3")  # mov ebx, eax (as in the original)
+    code += bytes.fromhex("8b 44 24 18 2b 44 24 10")  # eax = b - t
+    code += b"\x2d" + struct.pack("<I", PANEL_SPRITE_HEIGHT)  # sub eax, 768
+    code += bytes.fromhex("7f 00")  # jg tall
+    tall_fixup = len(code) - 1
+    # Original call: the panel is not taller than the sprite.
+    code += bytes.fromhex("8b 16 8d 44 24 0c 6a 00 50 8d 4c 24 14 53 51 8b ce ff 52 24")
+    code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
+    code[tall_fixup] = len(code) - (tall_fixup + 1)
+    # Build two rectangles: [esp] = destination, [esp+0x10] = source. The
+    # original rectangle (panel coordinates) is at 0xc + 4 + 0x20 = [esp+0x30].
+    code += bytes.fromhex("55 8b e8 83 ec 20")  # push ebp; mov ebp, eax; sub esp, 0x20
+
+    def load(field: int) -> None:  # mov eax, [original + field]
+        code.extend((0x8B, 0x44, 0x24, 0x30 + 4 * field))
+
+    def store(offset: int) -> None:  # mov [esp + offset], eax
+        code.extend((0x89, 0x44, 0x24, offset))
+
+    def draw() -> None:
+        code.extend(bytes.fromhex(
+            "8b 16 8d 44 24 10 6a 00 50"  # mov edx,[esi]; lea eax,[esp+0x10]; push 0; push eax
+            "8d 4c 24 08 53 51 8b ce ff 52 24"  # lea ecx,[esp+8]; push sprite, dest; call
+        ))
+
+    def horizontal() -> None:
+        for field in (0, 2):
+            load(field)
+            store(4 * field)
+            store(0x10 + 4 * field)
+
+    add_split = b"\x05" + struct.pack("<I", PANEL_SPLIT)  # add eax, PANEL_SPLIT
+    sub_extension = bytes.fromhex("2b c5")  # sub eax, ebp (height - 768)
+    # Upper part: rows t .. t + PANEL_SPLIT, 1:1.
+    horizontal()
+    load(1)
+    store(0x04)
+    store(0x14)
+    code += add_split
+    store(0x0C)
+    store(0x1C)
+    draw()
+    # Lower part: rows t + PANEL_SPLIT .. b, from (height - 768) rows higher.
+    horizontal()
+    load(1)
+    code += add_split
+    store(0x04)
+    code += sub_extension
+    store(0x14)
+    load(3)
+    store(0x0C)
+    code += sub_extension
+    store(0x1C)
+    draw()
+    code += bytes.fromhex("83 c4 20 5d")  # add esp, 0x20; pop ebp
+    code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
+
+    helpers = []
+    for _, original, register in PANEL_NAME_SITES:
+        helpers.append(PANEL_CAVE_VA + len(code))
+        code += original  # mov reg, [0x4af3a4]
+        compare = bytes((0x81, 0xF8 | register))  # cmp reg, imm32
+        code += compare + struct.pack("<I", PANEL_SPRITE_WIDTH)
+        code += bytes.fromhex("76 05")  # jbe: 800 and 1024 have their own art
+        code += bytes((0xB8 | register,)) + struct.pack("<I", PANEL_SPRITE_WIDTH)
+        code += b"\xc3"
+    return bytes(code), helpers
+
+
+# The option callback toggles "resolution changed" (0x4b3b37). With three
+# modes two clicks can end on a different mode with the flag cleared
+# (1024 -> 1920 -> 800: the menu return did not rebuild the layout), so set
+# the flag instead: mov cl, 1; nop instead of sete cl.
+CHANGED_FLAG_SITE_VA = 0x0042B151
+EXPECTED_CHANGED_FLAG_SITE = bytes.fromhex("0f 94 c1")
+CHANGED_FLAG_PATCH = bytes.fromhex("b1 01 90")
+
+
+def resolution_edits() -> list[tuple[int, bytes, bytes, str]]:
+    """Every code edit of the resolution patch: (va, original, patched, description)."""
+
+    routine = build_routine()
+    panel, name_helpers = build_panel_routine()
+    edits = [
+        (CAVE_VA, bytes(len(routine)), routine, "resolution cave"),
+        (PANEL_CAVE_VA, bytes(len(panel)), panel, "side panel cave"),
+        (PATCH_SITE_VA, EXPECTED_SITE, b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA), "resolution routine"),
+        (LABEL_PATCH_SITE_VA, EXPECTED_LABEL_SITE,
+         b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90", "resolution label"),
+        (CHANGED_FLAG_SITE_VA, EXPECTED_CHANGED_FLAG_SITE, CHANGED_FLAG_PATCH, "resolution-changed flag"),
+        (PANEL_DRAW_SITE_VA, EXPECTED_PANEL_DRAW_SITE,
+         (b"\xe9" + rel32(PANEL_DRAW_SITE_VA, 5, PANEL_CAVE_VA)).ljust(len(EXPECTED_PANEL_DRAW_SITE), b"\x90"),
+         "side panel draw"),
+    ]
+    for (va, original, _), helper in zip(PANEL_NAME_SITES, name_helpers):
+        call = (b"\xe8" + rel32(va, 5, helper)).ljust(len(original), b"\x90")
+        edits.append((va, original, call, "side panel sprite name"))
     for va, original, patched, description in MODE_SWITCH_SITES:
-        offset = va - IMAGE_BASE
-        old, new = bytes.fromhex(original), bytes.fromhex(patched)
-        assert len(old) == len(new), description
-        if data[offset : offset + len(old)] != old:
-            raise PatchError(f"Refusing to patch: unexpected bytes at 0x{va:08x} ({description})")
-    for va, original, patched, _ in MODE_SWITCH_SITES:
-        offset = va - IMAGE_BASE
-        new = bytes.fromhex(patched)
-        data[offset : offset + len(new)] = new
+        edits.append((va, bytes.fromhex(original), bytes.fromhex(patched), description))
+    return edits
 
 
-def patch(source: Path, output: Path) -> None:
+def load_original(source: Path, output: Path) -> bytearray:
     check_paths(source, output)
     data = bytearray(source.read_bytes())
     digest = hashlib.sha256(data).hexdigest()
@@ -317,28 +440,27 @@ def patch(source: Path, output: Path) -> None:
             f"Refusing to patch unexpected input SHA-256: {digest}\n"
             f"Expected: {ORIGINAL_SHA256}"
         )
+    return data
 
-    if data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(EXPECTED_SITE)] != EXPECTED_SITE:
-        raise PatchError("Refusing to patch: resolution routine bytes do not match the expected AN.exe build")
-    if data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(EXPECTED_LABEL_SITE)] != EXPECTED_LABEL_SITE:
-        raise PatchError("Refusing to patch: resolution label bytes do not match the expected AN.exe build")
 
-    routine = build_routine()
-    cave = data[CAVE_FILE_OFFSET : CAVE_FILE_OFFSET + len(routine)]
-    if any(cave):
-        raise PatchError("Refusing to patch: planned code cave is not zero-filled")
-    map_code_caves(data, [(CAVE_VA, len(routine))])
+def apply_resolution_patch(data: bytearray) -> None:
+    edits = resolution_edits()
+    for va, original, patched, description in edits:
+        offset = va - IMAGE_BASE
+        assert len(original) == len(patched), description
+        if data[offset : offset + len(original)] != original:
+            raise PatchError(f"Refusing to patch: unexpected bytes at 0x{va:08x} ({description})")
+    map_code_caves(data, [(va, len(new)) for va, _, new, name in edits if name.endswith("cave")])
+    for va, _, patched, _ in edits:
+        data[va - IMAGE_BASE : va - IMAGE_BASE + len(patched)] = patched
 
-    jump = b"\xe9" + rel32(PATCH_SITE_VA, 5, CAVE_VA)
-    label_jump = b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, label_helper_va()) + b"\x90\x90"
-    data[CAVE_FILE_OFFSET : CAVE_FILE_OFFSET + len(routine)] = routine
-    data[PATCH_SITE_FILE_OFFSET : PATCH_SITE_FILE_OFFSET + len(jump)] = jump
-    data[LABEL_PATCH_SITE_FILE_OFFSET : LABEL_PATCH_SITE_FILE_OFFSET + len(label_jump)] = label_jump
-    apply_mode_switch_fix(data)
 
+def patch(source: Path, output: Path) -> None:
+    data = load_original(source, output)
+    apply_resolution_patch(data)
     write_output(output, data)
     print(f"Wrote {output}")
-    print(f"Original SHA-256: {digest}")
+    print(f"Original SHA-256: {ORIGINAL_SHA256}")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
     print("Resolution cycle: 800x600 -> 1024x768 -> 1920x1080 -> 800x600")
 

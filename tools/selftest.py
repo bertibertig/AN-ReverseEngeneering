@@ -27,7 +27,6 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
 import patch_resolution as pr  # noqa: E402
-import patch_widescreen as pw  # noqa: E402
 
 failures = 0
 
@@ -103,30 +102,13 @@ def check_native_variant(original: bytes, patched: bytes, name: str, audio: bool
     check_imports(patched, name, audio, debug, True)
 
 
-def allowed_ranges(original: bytes, audio: bool, debug: bool, widescreen: bool,
+def allowed_ranges(original: bytes, audio: bool, debug: bool,
                    native: bool = False) -> list[tuple[int, int]]:
     text = next(s for s in pr.pe_sections(original) if s["name"] == ".text")
     header = int(text["header"]) + 8
-    allowed = [
-        (header, header + 4),
-        (pr.PATCH_SITE_FILE_OFFSET, pr.PATCH_SITE_FILE_OFFSET + 5),
-        (pr.LABEL_PATCH_SITE_FILE_OFFSET, pr.LABEL_PATCH_SITE_FILE_OFFSET + 7),
-        (pr.CAVE_FILE_OFFSET, pr.CAVE_FILE_OFFSET + len(pr.build_routine())),
-    ]
-    allowed += pr.mode_switch_ranges()
-    if widescreen:
-        allowed += [
-            (pw.UI_PATCH_SITE_FILE_OFFSET, pw.UI_PATCH_SITE_FILE_OFFSET + 7),
-            (pw.UI_CAVE_FILE_OFFSET, pw.UI_CAVE_FILE_OFFSET + len(pw.build_ui_scaler())),
-            (pw.BACKGROUND_PATCH_SITE_FILE_OFFSET,
-             pw.BACKGROUND_PATCH_SITE_FILE_OFFSET + len(pw.EXPECTED_BACKGROUND_SITE)),
-            (pw.BACKGROUND_CAVE_FILE_OFFSET, pw.BACKGROUND_CAVE_FILE_OFFSET + len(pw.build_background_scaler())),
-            (pw.RESOLUTION_APPLY_SITE_FILE_OFFSET, pw.RESOLUTION_APPLY_SITE_FILE_OFFSET + 5),
-            (pw.STARTUP_WIDTH_SITE_FILE_OFFSET, pw.STARTUP_WIDTH_SITE_FILE_OFFSET + 6),
-            (pw.STARTUP_HEIGHT_SITE_FILE_OFFSET, pw.STARTUP_HEIGHT_SITE_FILE_OFFSET + 6),
-            (pw.STARTUP_WIDTH_SITE2_FILE_OFFSET, pw.STARTUP_WIDTH_SITE2_FILE_OFFSET + 6),
-            (pw.STARTUP_HEIGHT_SITE2_FILE_OFFSET, pw.STARTUP_HEIGHT_SITE2_FILE_OFFSET + 6),
-        ]
+    allowed = [(header, header + 4)]
+    for va, _, new, _ in pr.resolution_edits():
+        allowed.append((va - pr.IMAGE_BASE, va - pr.IMAGE_BASE + len(new)))
     allowed += import_name_ranges(original, audio, debug, native)
     return allowed
 
@@ -138,10 +120,10 @@ def jump_target(data: bytes, va: int) -> int:
     return va + 5 + struct.unpack_from("<i", data, offset + 1)[0]
 
 
-def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool, widescreen: bool,
+def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug: bool,
                   native: bool = False) -> None:
     ranges = changed_ranges(original, patched)
-    allowed = allowed_ranges(original, audio, debug, widescreen, native)
+    allowed = allowed_ranges(original, audio, debug, native)
     permitted = {offset for start, end in allowed for offset in range(start, end)}
     stray = [r for r in ranges if any(offset not in permitted for offset in range(*r))]
     check(len(original) == len(patched), f"{name}: size unchanged")
@@ -149,37 +131,24 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
 
     text = next(s for s in pr.pe_sections(patched) if s["name"] == ".text")
     text_end = pr.IMAGE_BASE + int(text["rva"]) + int(text["virtual_size"])
-    caves = [(pr.CAVE_VA, len(pr.build_routine()))]
-    if widescreen:
-        caves += [
-            (pw.UI_CAVE_VA, len(pw.build_ui_scaler())),
-            (pw.BACKGROUND_CAVE_VA, len(pw.build_background_scaler())),
-        ]
+    caves = [(va, len(new)) for va, _, new, what in pr.resolution_edits() if what.endswith("cave")]
     check(all(va + size <= text_end for va, size in caves), f"{name}: caves inside .text VirtualSize",
           f".text ends at 0x{text_end:x}")
     check(int(text["virtual_size"]) <= int(text["raw_size"]), f"{name}: VirtualSize within raw data")
 
     check(jump_target(patched, pr.PATCH_SITE_VA) == pr.CAVE_VA, f"{name}: resolution hook targets cave")
     check(jump_target(patched, pr.LABEL_PATCH_SITE_VA) == pr.label_helper_va(), f"{name}: label hook targets helper")
-    for va, _, new_bytes, description in pr.MODE_SWITCH_SITES:
-        expected = bytes.fromhex(new_bytes)
+    for va, _, expected, description in pr.resolution_edits():
         offset = va - pr.IMAGE_BASE
-        check(patched[offset:offset + len(expected)] == expected, f"{name}: mode switch fix ({description})")
-    if widescreen:
-        check(jump_target(patched, pw.UI_PATCH_SITE_VA) == pw.UI_CAVE_VA, f"{name}: UI hook targets cave")
-        check(jump_target(patched, pw.BACKGROUND_PATCH_SITE_VA) == pw.BACKGROUND_CAVE_VA,
-              f"{name}: background hook targets cave")
-        ui_end = pw.UI_CAVE_VA + len(pw.build_ui_scaler()) - 5
-        bg_end = pw.BACKGROUND_CAVE_VA + len(pw.build_background_scaler()) - 5
-        check(jump_target(patched, ui_end) == pw.UI_CONTINUE_VA, f"{name}: UI cave returns to original code")
-        check(jump_target(patched, bg_end) == pw.BACKGROUND_CONTINUE_VA,
-              f"{name}: background cave returns to original code")
-        # The code a cave returns to must be the original code: a hook jump
-        # longer than the bytes it replaces would clobber it.
-        for label, continue_va in (("UI", pw.UI_CONTINUE_VA), ("background", pw.BACKGROUND_CONTINUE_VA)):
-            offset = continue_va - pr.IMAGE_BASE
-            check(patched[offset:offset + 16] == original[offset:offset + 16],
-                  f"{name}: {label} return address 0x{continue_va:x} keeps the original code")
+        check(patched[offset:offset + len(expected)] == expected, f"{name}: 0x{va:08x} {description}")
+    check(jump_target(patched, pr.PANEL_DRAW_SITE_VA) == pr.PANEL_CAVE_VA, f"{name}: panel hook targets cave")
+    # The hook replaces whole instructions; the code after it is untouched.
+    panel_end = pr.PANEL_DRAW_SITE_VA + len(pr.EXPECTED_PANEL_DRAW_SITE)
+    check(panel_end == pr.PANEL_DRAW_CONTINUE_VA, f"{name}: panel hook ends at its return address")
+    for va in (panel_end, pr.CONTINUE_VA):
+        offset = va - pr.IMAGE_BASE
+        check(patched[offset:offset + 16] == original[offset:offset + 16],
+              f"{name}: return address 0x{va:x} keeps the original code")
 
     check_imports(patched, name, audio, debug, native)
 
@@ -201,17 +170,17 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="an-selftest-") as temp:
         work = Path(temp)
         variants = [
-            ("resolution", "patch_resolution.py", [], False, False, False),
-            ("widescreen", "patch_widescreen.py", [], False, False, True),
-            ("widescreen --audio", "patch_widescreen.py", ["--audio"], True, False, True),
-            ("widescreen --debug", "patch_widescreen.py", ["--debug"], False, True, True),
-            ("widescreen --debug --audio", "patch_widescreen.py", ["--debug", "--audio"], True, True, True),
-            ("widescreen --native --audio", "patch_widescreen.py", ["--native", "--audio"], True, False, True),
-            ("native", "patch_native.py", [], False, False, False),
-            ("native --audio", "patch_native.py", ["--audio"], True, False, False),
-            ("native --debug --audio", "patch_native.py", ["--debug", "--audio"], True, True, False),
+            ("resolution", "patch_resolution.py", [], False, False),
+            ("widescreen", "patch_widescreen.py", [], False, False),
+            ("widescreen --audio", "patch_widescreen.py", ["--audio"], True, False),
+            ("widescreen --debug", "patch_widescreen.py", ["--debug"], False, True),
+            ("widescreen --debug --audio", "patch_widescreen.py", ["--debug", "--audio"], True, True),
+            ("widescreen --native --audio", "patch_widescreen.py", ["--native", "--audio"], True, False),
+            ("native", "patch_native.py", [], False, False),
+            ("native --audio", "patch_native.py", ["--audio"], True, False),
+            ("native --debug --audio", "patch_native.py", ["--debug", "--audio"], True, True),
         ]
-        for name, script, extra, audio, debug, widescreen in variants:
+        for name, script, extra, audio, debug in variants:
             first = work / f"{name.replace(' ', '_')}-1.exe"
             second = work / "nested" / "missing" / f"{name.replace(' ', '_')}-2.exe"
             result_a = run(script, "--source", str(source), "--output", str(first), *extra)
@@ -225,7 +194,7 @@ def main() -> int:
             if script == "patch_native.py":
                 check_native_variant(original, patched, name, audio, debug)
             else:
-                check_variant(original, patched, name, audio, debug, widescreen, "--native" in extra)
+                check_variant(original, patched, name, audio, debug, "--native" in extra)
 
         # Error handling.
         wrong = work / "wrong.exe"
