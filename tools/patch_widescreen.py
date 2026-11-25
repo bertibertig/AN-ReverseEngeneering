@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Create the 1920x1080 patch for AN.exe, optionally with the proxy DLLs.
+"""Create the widescreen patch for AN.exe, optionally with the proxy DLLs.
 
-The code changes are those of patch_resolution.py (native 1920x1080 layout);
+The code changes are those of patch_resolution.py (native layout at
+1680x1050, 1920x1080 and 1920x1200);
 this script adds the import changes for the OGG music, the crash logger and
 the native hooks.
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from patch_resolution import (
     DEFAULT_SOURCE,
+    MODE_CYCLE,
     ORIGINAL_SHA256,
     PatchError,
     apply_resolution_patch,
@@ -47,7 +49,7 @@ def patch(
     print(f"Wrote {output}")
     print(f"Original SHA-256: {ORIGINAL_SHA256}")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
-    print("Resolution cycle: 800x600 -> 1024x768 -> 1920x1080 -> 800x600")
+    print(f"Resolution cycle: {MODE_CYCLE}")
     if audio_proxy:
         print("Redbook audio: WINMM.dll -> oggmm.dll proxy")
     if debug_trace:

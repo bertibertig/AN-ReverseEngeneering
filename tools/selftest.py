@@ -136,8 +136,11 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
           f".text ends at 0x{text_end:x}")
     check(int(text["virtual_size"]) <= int(text["raw_size"]), f"{name}: VirtualSize within raw data")
 
-    check(jump_target(patched, pr.PATCH_SITE_VA) == pr.CAVE_VA, f"{name}: resolution hook targets cave")
-    check(jump_target(patched, pr.LABEL_PATCH_SITE_VA) == pr.label_helper_va(), f"{name}: label hook targets helper")
+    _, targets = pr.build_resolution_cave()
+    check(jump_target(patched, pr.PATCH_SITE_VA) == targets["cycle"], f"{name}: resolution hook targets cave")
+    check(jump_target(patched, pr.LABEL_PATCH_SITE_VA) == targets["label"], f"{name}: label hook targets helper")
+    check(jump_target(patched, pr.INITIAL_LABEL_SITE_VA) == targets["initial_label"],
+          f"{name}: initial label hook targets cave")
     for va, _, expected, description in pr.resolution_edits():
         offset = va - pr.IMAGE_BASE
         check(patched[offset:offset + len(expected)] == expected, f"{name}: 0x{va:08x} {description}")
