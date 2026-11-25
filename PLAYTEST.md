@@ -18,24 +18,24 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 ## Auflösung (`tools/patch_resolution.py`, Commit b3d7cc5)
 
 - [ ] Optionsmenü: Auflösung schaltet 800×600 → 1024×768 → 1920×1080 → 800×600 (Win / Wine / Proton)
-- [ ] Beschriftung zeigt „1920 x 1080“ bei der neuen Stufe
+- [ ] Beschriftung zeigt „1920x1080“ vollständig, auch beim Öffnen der Grafikeinstellungen (Commit e9b5d7e)
+      — Proton (headless, 2026-11-25): ok
 
-## Widescreen / UI-Skalierung (`tools/patch_widescreen.py`, Commit b3d7cc5)
+## Auflösung allgemein (Commit b3d7cc5; UI-Skalierung entfernt in bf1d378)
 
-- [ ] 1920×1080: Spiel-UI ist 4:3, gleichmäßig auf 1440×1080 skaliert, links/rechts je 240 px schwarz
 - [ ] Hauptmenü und Spielmenü bleiben 800×600; die gewählte Auflösung greift beim Zurückkehren ins Spiel
+      — Proton (headless, 2026-11-25): ok
 - [ ] Gespeicherte Auflösung aus `savegames\an.cfg` bleibt nach Neustart erhalten
-- [ ] Mausklicks treffen die skalierten Buttons (Mauskoordinaten nicht geprüft!)
-- [ ] Kartenansicht/Hintergrund-Container korrekt skaliert, kein Absturz beim Spielstart
+      — Proton (headless, 2026-11-25): in der Partie auf 1920 umgestellt, beendet, Neustart in 1920 ok
 - [ ] Hauptmenü wird nicht doppelt/verschoben gezeichnet (unter Xvfb mit 24 Bit erschien das Menü
       zweimal nebeneinander, das Intro nur oben links; vermutlich Xvfb/16-Bit-DirectDraw, auf echtem Bildschirm prüfen)
+- [ ] Mehrspieler bei 1024×768 und 1920×1080: Layout unverzerrt (die entfernte UI-Skalierung griff nur dort)
 
 ## Absturz beim Spielstart behoben (`tools/patch_widescreen.py`, Commit 0174810)
 
 - [ ] Einspielermodus → Einführung → Missionsliste erscheint, Mission startet ohne Absturz (Win / Wine / Proton)
       — Proton (headless, 2026-11-25): Mission „Einführung in die Steuerung“ läuft, kein `AN-crash.log`
 - [ ] Endlosspiel und Kampagne starten, Spielstand laden: kein Absturz (vorher `c0000005` bei `0x00421C51`)
-- [ ] 1920×1080 in der Partie: Kartenansicht/Hintergrund wird weiterhin skaliert und zentriert
 
 ## PE-Fix Code-Caves (Commit fa41070)
 
@@ -79,8 +79,16 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
       — Proton (headless, 2026-11-25): Tutorial-Mission läuft, mehr Spielwelt sichtbar, Seitenleiste rechts
 - [ ] Maus trifft bei 1920×1080 Karte und Seitenleiste
       — Proton (headless, 2026-11-25): Klick auf Rathaus wählt es aus
-- [ ] Seitenleiste bei 1920: Hintergrundgrafik fehlt (Rahmen/Steinwand) – bekannt, offen
-- [ ] Auflösung im Optionsmenü während der Partie auf 1920×1080 umschalten: kein Absturz, Moduswechsel greift
+- [ ] Seitenleiste bei 1920: Hintergrundgrafik in voller Höhe, keine störende Naht, bei Pimmons, Amazonen und Sajikis (Commits bf1d378, eaa76fe)
+      — Proton (headless, 2026-11-25): alle drei Völker (Endlosspiel) und alle sechs Reiter ok
+- [ ] Auflösung im Optionsmenü während der Partie umschalten, alle Wege, auch zwei Klicks (1024→1920→800) (Commit bf1d378)
+      — Proton (headless, 2026-11-25): 1024→1920, 1920→800, 1920→800→1024, 1024→1920→800 ok
+- [ ] Monitor ohne 1920×1080: Umschalten springt von 1024 auf 800 (Commit 7a8299c) (Win)
+      — Proton (headless, 2026-11-25): mit absichtlich fehlendem Modus nachgestellt, ok
+- [ ] **Windows:** 1920×1080 wird im Optionsmenü angeboten (16-Bit-Modus vorhanden) und die Partie startet
+- [ ] Bei 1920 speichern und laden
+      — Proton (headless, 2026-11-25): ok
+- [ ] Meldungsfenster bei 1920 erscheinen oben links (wie bei 1024; bekannt), OK-Knopf klickbar
 - [ ] 1024×768 unverändert wie im Original
 
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)

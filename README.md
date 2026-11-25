@@ -47,16 +47,16 @@ executable build, and refuses to overwrite the source executable. See
 `notes/resolution.md` for the reverse-engineering evidence and current
 limitations.
 
-For the resolution patch plus centralized UI scaling, use:
+`tools/patch_widescreen.py` makes the same code changes and can also load the
+proxy DLLs (OGG music, crash logger):
 
 ```sh
 python3 tools/patch_widescreen.py
 ```
 
-This writes `patches/AN-widescreen-1920x1080.exe`. It keeps the original 4:3
-layout proportional and centers it in wider modes instead of stretching it.
-The main menu and in-game menu remain 800x600; the selected mode is applied
-when returning to gameplay.
+This writes `patches/AN-widescreen-1920x1080.exe`. At 1920x1080 the game shows
+more of the world at its original pixel size; the side panel is extended to
+the full height. Menus remain 800x600.
 
 To also route Redbook music through the supplied OGG tracks:
 
