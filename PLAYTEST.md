@@ -50,6 +50,22 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] Spiel beenden: kein Hänger, keine Musik läuft weiter
 - [ ] Lautstärke bleibt nach Neustart erhalten (das Spiel speichert sie in `an.cfg`)
 
+## Linux-Paket (`linux/install.sh`, `linux/alien-nations`, Commit 3891b09)
+
+- [ ] `sh linux/install.sh --check` meldet fehlende Pakete verständlich (z. B. ohne Wine-Entwicklungspaket)
+- [ ] Installation aus dem echten GOG-Ordner läuft ohne Fehler durch; der GOG-Ordner bleibt unverändert
+- [ ] Startmenü-Eintrag „Alien Nations“ erscheint mit GOG-Icon und startet das Spiel
+- [ ] Spiel startet ohne Wine-Mono/Gecko-Dialog, Intro läuft, Hauptmenü erscheint
+- [ ] Menümusik (Track02) und Soundeffekte sind hörbar (PipeWire/PulseAudio)
+- [ ] Partie starten: Spielmusik ab Track03, Effekte hörbar, Auflösung 1920×1080 umschaltbar
+- [ ] Spielstand speichern, Spiel beenden, neu starten, Spielstand laden
+- [ ] Nach dem Beenden ist die Desktop-Auflösung wieder normal (sonst `--desktop` testen)
+- [ ] `alien-nations --desktop` läuft im Wine-Fenster (virtueller Desktop)
+- [ ] `alien-nations --debug` legt Logs (`AN-oggmm-*.log`, ggf. `AN-crash-*.log`) in `~/.local/share/alien-nations/logs` ab
+- [ ] Erneutes `install.sh` (Update) behält die Spielstände
+- [ ] `install.sh --uninstall` entfernt Präfix, Starter, Menüeintrag und Icon und sichert die Spielstände
+- [ ] Wayland-Session (XWayland) und X11-Session getestet
+
 ## Absturzdiagnose (`debug/antrace.c`, Commit b3d7cc5)
 
 - [ ] Debug-Variante startet normal; bei einem Absturz entsteht `AN-crash.log` neben der EXE

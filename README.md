@@ -85,6 +85,60 @@ the executable when Windows raises an unhandled exception, including the
 exception address, x86 registers, and a stack sample. The non-audio debug
 variant is `patches/AN-widescreen-debug-1920x1080.exe`.
 
+## Linux (Wine package)
+
+Alien Nations is closed source, so "Linux port" here means a reproducible
+Wine setup: an installer that builds the patched executable from your own
+GOG copy, a launcher, a desktop entry and an icon. Nothing is downloaded and
+no game file is part of this repository.
+
+```sh
+sh linux/install.sh --check                         # dependencies only
+sh linux/install.sh "$HOME/GOG Games/Alien Nations"  # install
+alien-nations                                       # or start from the app menu
+sh linux/install.sh --uninstall                     # remove (keeps savegames)
+```
+
+What the installer does:
+
+- checks Wine, 32-bit (i386) Wine support, Wine's PulseAudio/PipeWire
+  driver and its libraries, python3, and clang/lld + Wine headers for the
+  DLL build; prints package names for Arch, Debian/Ubuntu and Fedora;
+- verifies the GOG `AN.exe` (SHA-256) before changing anything;
+- copies the game to `~/.local/share/alien-nations/game` (`--link` symlinks
+  it instead; the GOG folder is never modified);
+- builds `AN-patched.exe` (widescreen + OGG music) and
+  `AN-patched-debug.exe` (plus crash logger), and `oggmm.dll`/`antrace.dll`
+  from this repository (`--dll-dir DIR` uses prebuilt ones instead);
+- creates its own Wine prefix in `~/.local/share/alien-nations/prefix`: a
+  win32 prefix where Wine supports it, otherwise a 64-bit (WoW64) prefix –
+  current Arch Wine (11.x) is WoW64-only. Wine Mono/Gecko are disabled
+  (`mscoree`, `mshtml`), so no install prompt or download appears, and
+  `winemenubuilder` is disabled, so Wine adds no file associations or menu
+  entries of its own;
+- writes `C:\windows\AlienNations_usa.ini` with `HDDSearchPath` and
+  `CDSearchPath` pointing to the game copy (`Z:\...\`); the game creates
+  `savegames\an.cfg` itself on first start;
+- installs `~/.local/bin/alien-nations`,
+  `~/.local/share/applications/alien-nations.desktop` and an icon extracted
+  from the GOG `goggame-*.ico`.
+
+Launcher options: `--debug` (crash logger + music trace, logs copied to
+`~/.local/share/alien-nations/logs`), `--desktop[=WxH]` (Wine virtual
+desktop, a fallback if the 16-bit 800x600 mode switch misbehaves),
+`--winecfg`. Defaults can be set in
+`~/.local/share/alien-nations/launcher.conf` (`AN_DESKTOP=1920x1080`,
+`AN_DEBUG=1`).
+
+Uninstall removes only the prefix, the game copy, launcher, desktop entry and
+icon. Savegames are copied to `~/.local/share/alien-nations-savegames-DATE`
+first unless `--purge` is given.
+
+Optional, not done by the installer (third-party software, at your own
+choice): a DirectDraw wrapper such as cnc-ddraw can scale the game's
+fixed-size modes on high-resolution screens; install it into the prefix
+yourself if you want it.
+
 ## Self-tests
 
 ```sh
