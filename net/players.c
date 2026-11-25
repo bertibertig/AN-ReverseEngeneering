@@ -650,7 +650,7 @@ static int install_players(void) {
     /* The size of the world in the menu: 1024 x 1024 after 512 x 512 */
     BYTES(0x42d78e, "83f80a", "83f80b");
     PATCH(0x42d858, "8bb6a0040000", "e8@",
-          stub("8bb6a0040000 833d2c004b000a 7505 be* c3", (uintptr_t)"1024 x 1024", 0, 0), 0);
+          stub("8bb6a0040000 833d2c004b000a 7505 be* c3", (uintptr_t)"1024", 0, 0), 0);
 
     /* Types, graphics, start of the game */
     PATCH(0x484672, "e8f9a0f8ff", "e8@", load_types, 0);

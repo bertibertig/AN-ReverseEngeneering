@@ -152,6 +152,23 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
 - [ ] Einzelspieler mit `--net` unverändert
       — Proton (headless, 2026-11-25): Tutorial 90 s ok
 
+## Sechs Spieler, gleiche Völker, 1024er-Karten (`net/players.c`, nur GOG; Commit 749f040, Rest noch nicht committet)
+
+- [ ] Lobby mit 6 Spielern, jedes Volk zweimal; alle starten an getrennten Orten (Win / Proton)
+      — Proton (headless, 2026-11-25): 6 Instanzen, 10 bzw. 11 Startplätze, Gelände überall gleich
+- [ ] Zweites Volk gleicher Rasse: Gebäude, Baumenü, Erfindungen vollständig wie beim ersten
+      — Proton (headless, 2026-11-25): ok
+- [ ] Diplomatie/Handel zwischen gleichen Völkern; Namen erscheinen als „Spieler (Volk)“, Überschrift überdeckt keinen Knopf
+      — Proton (headless, 2026-11-25): Diplomatie und Handelsroute ok; Beschriftung noch nicht angesehen
+- [ ] Lange Partie zu sechst mit Kämpfen: keine Abweichung zwischen den Rechnern
+- [ ] Weltgröße „1024“ im Menü (Einzel- und Mehrspieler), Text passt
+      — Proton (headless, 2026-11-25): ok
+- [ ] Einzelspiel auf 1024: Stadt gründen, speichern, laden; Minikarte und Scrollen über die ganze Karte
+      — Proton (headless, 2026-11-25): gründen, speichern (10,7 MB), laden ok; Minikarte nicht geprüft
+- [ ] 6 Spieler auf 1024: läuft flüssig auf echtem Bildschirm, auch nach einer Stunde
+      — Proton (headless, 2026-11-25): Start ok, 16 865 Objekte auf allen gleich
+- [ ] Einzelspieler-Spielstände von vorher laden (Format unverändert)
+
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
 - [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain
