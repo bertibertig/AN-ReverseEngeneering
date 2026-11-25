@@ -73,7 +73,7 @@ Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
 - [ ] `install.sh --uninstall` entfernt Präfix, Starter, Menüeintrag und Icon und sichert die Spielstände
 - [ ] Wayland-Session (XWayland) und X11-Session getestet
 
-## 1920×1080 im Spiel (Moduswechsel-Fix, `tools/patch_resolution.py`, noch nicht committet)
+## 1920×1080 im Spiel (Moduswechsel-Fix, `tools/patch_resolution.py`, Commit d626f0a)
 
 - [ ] Gespeichert 1920×1080: Partie starten ohne Absturz (vorher `c0000005` bei `0x00433ba5`) (Win / Wine / Proton)
       — Proton (headless, 2026-11-25): Tutorial-Mission läuft, mehr Spielwelt sichtbar, Seitenleiste rechts
