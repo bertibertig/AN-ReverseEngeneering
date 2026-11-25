@@ -190,7 +190,7 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **Windows:** `anhook.dll` lädt (Druckdialog-Weiterleitung `PrintDlgA` stört nicht), Hooks aktiv
 - [ ] `AN_HOOK_DISABLE=1`: Log meldet „no hooks installed“, Spiel läuft normal
 
-## Patch-Skripte und Gold Edition (noch nicht committet)
+## Patch-Skripte und Gold Edition (Commit 5c29994)
 
 - [ ] **Windows:** `windows\patch.cmd` findet die GOG-Version, `AN-patched.exe` startet; `-Uninstall` räumt auf
 - [ ] **Windows (PowerShell 5.1):** `patch.ps1 -GameDir …` läuft ohne Fehlermeldung
