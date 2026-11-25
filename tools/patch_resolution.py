@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Create a non-destructive AN.exe resolution-toggle patch.
+"""Create a non-destructive AN.exe (GOG) or dvge.exe (Gold 3.03) resolution-toggle patch.
 
 The original game cycles between 800x600 and 1024x768 in the routine at
 0x0042b0f0. This patch adds 16:9 and 16:10
 modes from 1280x720 to 3840x2160 (MODES). It
 writes a small replacement routine into unused zero-filled .text padding and
 redirects the original routine entry there.
+
+All addresses in this file are those of the GOG AN.exe; Build.at() translates
+them for the Gold Edition (common/addresses.h).
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import struct
+import re
 from pathlib import Path
 
 
@@ -44,11 +48,45 @@ INITIAL_LABEL_NEXT_VA = 0x0042B649
 INITIAL_LABEL_DONE_VA = 0x0042B66F
 
 EXPECTED_SITE = bytes.fromhex("a1 a4 f3 4a 00")
+GOLD_SHA256 = "ad6ca88a10ffde9bb0f8d8d8b816ed77d7a613691eeb0b30ba7117fb98786256"
+UPDATER_OFFSET = 0x9044  # of dvge.exe inside DvGeUpd303.exe
+UPDATER_SIZE = 794624
+# Globals whose addresses appear inside patched instructions.
+PATCHED_GLOBALS = (0x004AF3A4, 0x004AF3A8, 0x004B5708, 0x004B393C, 0x004B3878)
 DEFAULT_SOURCE = Path("Alien Nations/Bin/AN.exe")
 
 
 class PatchError(Exception):
     """A refusal to patch; reported without a traceback."""
+
+
+class Build:
+    """One supported executable."""
+
+    def __init__(self, name: str, executable: str, sha256: str, cave: int, addresses: dict[int, int] | None):
+        self.name = name
+        self.executable = executable  # file name in the game's Bin folder
+        self.sha256 = sha256
+        self.addresses = addresses
+        self.caves = {CAVE_VA: cave, PANEL_CAVE_VA: cave + PANEL_CAVE_VA - CAVE_VA}
+
+    def at(self, va: int) -> int:
+        if va in self.caves:
+            return self.caves[va]
+        return va if self.addresses is None else self.addresses[va]
+
+    def code(self, text: str | bytes) -> bytes:
+        """Bytes of GOG instructions with the addresses of this build."""
+        data = bytes.fromhex(text) if isinstance(text, str) else text
+        for va in PATCHED_GLOBALS:
+            data = data.replace(struct.pack("<I", va), struct.pack("<I", self.at(va)))
+        return data
+
+
+def gold_addresses() -> dict[int, int]:
+    header = Path(__file__).resolve().parent.parent / "common/addresses.h"
+    pairs = re.findall(r"\{ (0x[0-9a-f]+), (0x[0-9a-f]+) \}", header.read_text())
+    return {int(a, 16): int(b, 16) for a, b in pairs}
 
 
 def pe_header_offsets(data: bytes | bytearray) -> tuple[int, int, int]:
@@ -154,8 +192,8 @@ def check_paths(source: Path, output: Path) -> None:
         raise PatchError(f"source executable not found: {source}")
     if output.exists() and output.resolve() == source.resolve():
         raise PatchError("output path is the source executable; refusing to overwrite the original game file")
-    if output.resolve().parent == source.resolve().parent and output.name.lower() == "an.exe":
-        raise PatchError("refusing to write AN.exe next to the original executable")
+    if output.resolve().parent == source.resolve().parent and output.name.lower() in ("an.exe", "dvge.exe"):
+        raise PatchError("refusing to write over the game executable next to the original executable")
 
 
 def write_output(output: Path, data: bytes | bytearray) -> None:
@@ -180,21 +218,23 @@ def mode_table() -> bytes:
     return bytes(table)
 
 
-def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
+def build_resolution_cave(build: Build | None = None) -> tuple[bytes, dict[str, int]]:
     """Return the cave with the cycle, the labels and the mode table.
 
     The dictionary holds the addresses of the hook targets.
     """
 
+    build = build or GOG
+    cave = build.at(CAVE_VA)
     table = mode_table()
-    table_end = CAVE_VA + len(table)
-    original_end = CAVE_VA + ORIGINAL_MODES * MODE_ENTRY_SIZE
+    table_end = cave + len(table)
+    original_end = cave + ORIGINAL_MODES * MODE_ENTRY_SIZE
     code = bytearray(table)
     labels: dict[str, int] = {}
     fixups: list[tuple[int, int, str]] = []
 
     def emit(data: str) -> None:
-        code.extend(bytes.fromhex(data))
+        code.extend(build.code(data))
 
     def emit_address(opcode: str, address: int) -> None:
         emit(opcode)
@@ -212,13 +252,13 @@ def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
         emit("e8 00 00 00 00")
 
     def far(opcode: int, target_va: int) -> None:  # call/jmp to the original code
-        code.extend(bytes((opcode,)) + rel32(CAVE_VA + len(code), 5, target_va))
+        code.extend(bytes((opcode,)) + rel32(cave + len(code), 5, build.at(target_va)))
 
     # edx = entry of the current mode, or the end of the table.
     label("lookup")
     emit("a1 a8 f3 4a 00 c1 e0 10")  # mov eax, [height]; shl eax, 16
     emit("66 a1 a4 f3 4a 00")  # mov ax, [width]
-    emit_address("ba", CAVE_VA)  # mov edx, table
+    emit_address("ba", cave)  # mov edx, table
     label("lookup_next")
     emit("39 02")  # cmp [edx], eax
     short_jump(0x74, "lookup_done")
@@ -236,7 +276,7 @@ def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
     emit("83 c2 10")  # add edx, 16
     emit_address("81 fa", table_end)
     short_jump(0x72, "candidate")
-    emit_address("ba", CAVE_VA)  # wrap around to 800x600
+    emit_address("ba", cave)  # wrap around to 800x600
     label("candidate")
     emit_address("81 fa", original_end)
     short_jump(0x72, "accept")
@@ -289,7 +329,7 @@ def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
     label("initial_label")
     call("custom_label")
     short_jump(0x72, "initial_custom")
-    code.extend(EXPECTED_SITE)
+    code.extend(build.code(EXPECTED_SITE))
     far(0xE9, INITIAL_LABEL_NEXT_VA)
     label("initial_custom")
     far(0xE9, INITIAL_LABEL_DONE_VA)
@@ -313,9 +353,9 @@ def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
             code[offset] = displacement & 0xFF
         else:
             struct.pack_into("<i", code, offset, displacement)
-    if CAVE_VA + len(code) > PANEL_CAVE_VA:
+    if cave + len(code) > build.at(PANEL_CAVE_VA):
         raise AssertionError("resolution cave runs into the panel cave")
-    return bytes(code), {name: CAVE_VA + offset for name, offset in labels.items()}
+    return bytes(code), {name: cave + offset for name, offset in labels.items()}
 
 
 # The gameplay transition (0x00484149) switches the display only for one
@@ -326,7 +366,7 @@ def build_resolution_cave() -> tuple[bytes, dict[str, int]]:
 # into `width != 800` and pass the saved width/height instead of 1024x768.
 # The return-from-menu path (0x004298d6) rebuilds the layout for the same
 # condition.
-MODE_SWITCH_SITES = (
+MODE_SWITCH_SITES = (  # ?? = any byte, stays as it is
     # (va, original bytes, patched bytes, description)
     (0x00484158, "3d 00 04 00 00 74 1f", "3d 20 03 00 00 75 1f",
      "transition: switch when width != 800"),
@@ -335,7 +375,7 @@ MODE_SWITCH_SITES = (
     (0x0048417E, "53 6a 10 68 00 03 00 00 68 00 04 00 00",
      "53 6a 10 ff 35 a8 f3 4a 00 50 90 90 90",
      "transition: initialize_graphics_resolution(width, [0x4af3a8], 16)"),
-    (0x004298D6, "81 f9 00 04 00 00 74 16", "81 f9 20 03 00 00 75 16",
+    (0x004298D6, "81 f9 00 04 00 00 74 ??", "81 f9 20 03 00 00 75 ??",
      "menu return: rebuild layout when width != 800"),
 )
 
@@ -372,9 +412,12 @@ PANEL_NAME_SITES = (
 )
 
 
-def build_panel_routine() -> tuple[bytes, list[int]]:
+def build_panel_routine(build: Build | None = None) -> tuple[bytes, list[int]]:
     """Return the panel cave and the addresses of its sprite-name helpers."""
 
+    build = build or GOG
+    cave = build.at(PANEL_CAVE_VA)
+    back = build.at(PANEL_DRAW_CONTINUE_VA)
     code = bytearray()
     # On entry: esi = canvas, eax = sprite, rectangle (l, t, r, b) at [esp+0xc].
     code += bytes.fromhex("89 c3")  # mov ebx, eax (as in the original)
@@ -385,7 +428,7 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     tall_fixup = len(code) - 1
     # Original call: panel of 600 rows with its own sprite.
     code += bytes.fromhex("8b 16 8d 44 24 0c 6a 00 50 8d 4c 24 14 53 51 8b ce ff 52 24")
-    code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
+    code += b"\xe9" + rel32(cave + len(code), 5, back)
     code[tall_fixup] = len(code) - (tall_fixup + 1)
     # Build two rectangles: [esp] = destination, [esp+0x10] = source. The
     # original rectangle (panel coordinates) is at 0xc + 8 + 0x20 = [esp+0x34].
@@ -457,13 +500,13 @@ def build_panel_routine() -> tuple[bytes, list[int]]:
     store(0x0C)
     draw()
     code += bytes.fromhex("83 c4 20 5f 5d")  # add esp, 0x20; pop edi; pop ebp
-    code += b"\xe9" + rel32(PANEL_CAVE_VA + len(code), 5, PANEL_DRAW_CONTINUE_VA)
+    code += b"\xe9" + rel32(cave + len(code), 5, back)
 
     helpers = []
     for _, _, register in PANEL_NAME_SITES:
-        helpers.append(PANEL_CAVE_VA + len(code))
+        helpers.append(cave + len(code))
         code += bytes((0xB8 | register,)) + struct.pack("<I", PANEL_SPRITE_WIDTH)  # mov reg, 1024
-        code += bytes.fromhex("81 3d 78 38 4b 00 58 02 00 00")  # cmp [0x4b3878], 600 (panel height)
+        code += build.code("81 3d 78 38 4b 00 58 02 00 00")  # cmp [0x4b3878], 600 (panel height)
         code += bytes.fromhex("77 05")  # ja
         code += bytes((0xB8 | register,)) + struct.pack("<I", 800)
         code += b"\xc3"
@@ -479,46 +522,78 @@ EXPECTED_CHANGED_FLAG_SITE = bytes.fromhex("0f 94 c1")
 CHANGED_FLAG_PATCH = bytes.fromhex("b1 01 90")
 
 
-def resolution_edits() -> list[tuple[int, bytes, bytes, str]]:
-    """Every code edit of the resolution patch: (va, original, patched, description)."""
+GOG = Build("GOG", "AN.exe", ORIGINAL_SHA256, CAVE_VA, None)
+GOLD = Build("Gold Edition 3.03", "dvge.exe", GOLD_SHA256, 0x004B1160, gold_addresses())
+BUILDS = (GOG, GOLD)
 
-    routine, targets = build_resolution_cave()
-    panel, name_helpers = build_panel_routine()
+
+def resolution_edits(
+    build: Build = GOG, data: bytes | bytearray | None = None
+) -> list[tuple[int, bytes, bytes, str]]:
+    """Every code edit of the resolution patch: (va, original, patched, description).
+
+    data (the original executable) fills in the bytes that are kept as they are.
+    """
+
+    routine, targets = build_resolution_cave(build)
+    panel, name_helpers = build_panel_routine(build)
+    at = build.at
     edits = [
-        (CAVE_VA, bytes(len(routine)), routine, "resolution cave"),
-        (PANEL_CAVE_VA, bytes(len(panel)), panel, "side panel cave"),
-        (PATCH_SITE_VA, EXPECTED_SITE, b"\xe9" + rel32(PATCH_SITE_VA, 5, targets["cycle"]), "resolution routine"),
-        (LABEL_PATCH_SITE_VA, EXPECTED_LABEL_SITE,
-         b"\xe9" + rel32(LABEL_PATCH_SITE_VA, 5, targets["label"]) + b"\x90" * 5, "resolution label"),
-        (INITIAL_LABEL_SITE_VA, EXPECTED_SITE,
-         b"\xe9" + rel32(INITIAL_LABEL_SITE_VA, 5, targets["initial_label"]), "initial label"),
-        (CHANGED_FLAG_SITE_VA, EXPECTED_CHANGED_FLAG_SITE, CHANGED_FLAG_PATCH, "resolution-changed flag"),
-        (PANEL_DRAW_SITE_VA, EXPECTED_PANEL_DRAW_SITE,
-         (b"\xe9" + rel32(PANEL_DRAW_SITE_VA, 5, PANEL_CAVE_VA)).ljust(len(EXPECTED_PANEL_DRAW_SITE), b"\x90"),
-         "side panel draw"),
+        (at(CAVE_VA), bytes(len(routine)), routine, "resolution cave"),
+        (at(PANEL_CAVE_VA), bytes(len(panel)), panel, "side panel cave"),
     ]
+
+    def jump(va: int, original: bytes, target: int, description: str, opcode: bytes = b"\xe9") -> None:
+        original = build.code(original)
+        code = (opcode + rel32(at(va), 5, target)).ljust(len(original), b"\x90")
+        edits.append((at(va), original, code, description))
+
+    jump(PATCH_SITE_VA, EXPECTED_SITE, targets["cycle"], "resolution routine")
+    jump(LABEL_PATCH_SITE_VA, EXPECTED_LABEL_SITE, targets["label"], "resolution label")
+    jump(INITIAL_LABEL_SITE_VA, EXPECTED_SITE, targets["initial_label"], "initial label")
+    edits.append((at(CHANGED_FLAG_SITE_VA), EXPECTED_CHANGED_FLAG_SITE, CHANGED_FLAG_PATCH,
+                  "resolution-changed flag"))
+    jump(PANEL_DRAW_SITE_VA, EXPECTED_PANEL_DRAW_SITE, at(PANEL_CAVE_VA), "side panel draw")
     for (va, original, _), helper in zip(PANEL_NAME_SITES, name_helpers):
-        call = (b"\xe8" + rel32(va, 5, helper)).ljust(len(original), b"\x90")
-        edits.append((va, original, call, "side panel sprite name"))
+        jump(va, original, helper, "side panel sprite name", b"\xe8")
     for va, original, patched, description in MODE_SWITCH_SITES:
-        edits.append((va, bytes.fromhex(original), bytes.fromhex(patched), description))
+        kept = 0 if data is None else data[at(va) - IMAGE_BASE + len(original.split()) - 1]
+        edits.append((at(va), build.code(original.replace("??", f"{kept:02x}")),
+                      build.code(patched.replace("??", f"{kept:02x}")), description))
     return edits
+
+
+def embedded_executable(data: bytes) -> bytes | None:
+    """The dvge.exe inside the official updater DvGeUpd303.exe."""
+
+    inner = data[UPDATER_OFFSET : UPDATER_OFFSET + UPDATER_SIZE]
+    return inner if hashlib.sha256(inner).hexdigest() == GOLD_SHA256 else None
+
+
+def identify(data: bytes | bytearray) -> Build:
+    digest = hashlib.sha256(data).hexdigest()
+    for build in BUILDS:
+        if digest == build.sha256:
+            return build
+    raise PatchError(
+        f"Refusing to patch unexpected input SHA-256: {digest}\n"
+        "Supported: " + ", ".join(f"{b.name} {b.executable} ({b.sha256})" for b in BUILDS)
+        + "\nGold Edition: pass the official update DvGeUpd303.exe (version 3.03) as source;"
+        " the executable on the CD is copy-protected."
+    )
 
 
 def load_original(source: Path, output: Path) -> bytearray:
     check_paths(source, output)
-    data = bytearray(source.read_bytes())
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != ORIGINAL_SHA256:
-        raise PatchError(
-            f"Refusing to patch unexpected input SHA-256: {digest}\n"
-            f"Expected: {ORIGINAL_SHA256}"
-        )
+    data = source.read_bytes()
+    data = bytearray(embedded_executable(data) or data)
+    identify(data)
     return data
 
 
 def apply_resolution_patch(data: bytearray) -> None:
-    edits = resolution_edits()
+    build = identify(data)
+    edits = resolution_edits(build, data)
     for va, original, patched, description in edits:
         offset = va - IMAGE_BASE
         assert len(original) == len(patched), description
@@ -531,10 +606,11 @@ def apply_resolution_patch(data: bytearray) -> None:
 
 def patch(source: Path, output: Path) -> None:
     data = load_original(source, output)
+    build = identify(data)
     apply_resolution_patch(data)
     write_output(output, data)
     print(f"Wrote {output}")
-    print(f"Original SHA-256: {ORIGINAL_SHA256}")
+    print(f"Original SHA-256: {build.sha256} ({build.name})")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
     print(f"Resolution cycle: {MODE_CYCLE}")
 

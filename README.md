@@ -245,6 +245,22 @@ The code caves of all patches lie in the zero padding behind the end of
 `.text`. The patchers extend the `.text` VirtualSize so the Windows loader
 maps them (Wine maps the whole page anyway, which hid this until now).
 
+## Patch scripts
+
+Both patch an installed game in place (GOG, or Gold Edition with the update
+3.03), leave the original files alone and can undo everything.
+
+- Windows: `windows\patch.ps1` (PowerShell 5.1 or 7, no Python). Run
+  `patch.cmd`, or `powershell -ExecutionPolicy Bypass -File patch.ps1
+  -GameDir "C:\Games\Alien Nations"`. It applies `common/edits.json`
+  (`tools/make_edits.py`).
+- Linux: `sh linux/patch.sh GAME_DIR`, then `GAME_DIR/play-proton.sh` (Proton,
+  through umu-run if installed). `linux/install.sh` remains the way to a
+  separate GOG installation with menu entry.
+- Gold: `-Update DvGeUpd303.exe -Cue CD01.cue` / `--update DvGeUpd303.exe
+  --cue CD01.cue`. See `notes/gold.md`, also for the CD check of 3.03.
+- `sh tools/make_package.sh` writes packages with prebuilt DLLs to `dist/`.
+
 ## Native port (shelved)
 
 A native Linux port was judged too much work (2026-11-25); the focus is on

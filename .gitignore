@@ -33,3 +33,4 @@ notes/.cache/
 exports/
 __pycache__/
 *.pyc
+dist/

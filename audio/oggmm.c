@@ -350,14 +350,127 @@ static DWORD ms_to_samples(DWORD milliseconds, DWORD rate) {
     return (milliseconds / 1000u) * rate + ((milliseconds % 1000u) * rate) / 1000u;
 }
 
+/* TrackNN.wav (16-bit PCM), for music copied from an audio CD. It lives in the
+ * same buffer as a Vorbis file; the magic tells them apart. */
+typedef struct WavFile {
+    DWORD magic;
+    HANDLE file;
+    DWORD data, size, position; /* bytes */
+    OggVorbisInfo info;
+} WavFile;
+#define WAV_MAGIC 0x31564157u /* "WAV1", a Vorbis file starts with a pointer */
+
+static int is_wav(const void *source) { return ((const WavFile *)source)->magic == WAV_MAGIC; }
+
+static int wav_open(const char *path, WavFile *wav) {
+    DWORD header[3], chunk[2], got, format[4], at = 12;
+    zero_bytes(wav, sizeof(*wav));
+    wav->file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    if (wav->file == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    if (!ReadFile(wav->file, header, 12, &got, 0) || got != 12 || header[0] != 0x46464952u ||
+        header[2] != 0x45564157u) {
+        goto bad;
+    }
+    while (SetFilePointer(wav->file, (LONG)at, 0, FILE_BEGIN) == at &&
+           ReadFile(wav->file, chunk, 8, &got, 0) && got == 8) {
+        if (chunk[0] == 0x20746d66u) { /* "fmt " */
+            if (!ReadFile(wav->file, format, 16, &got, 0) || got != 16 || (format[0] & 0xffff) != 1 ||
+                (format[3] >> 16) != 16) {
+                goto bad;
+            }
+            wav->info.channels = (int)(format[0] >> 16);
+            wav->info.rate = (long)format[1];
+        } else if (chunk[0] == 0x61746164u) { /* "data" */
+            DWORD available = GetFileSize(wav->file, 0);
+            wav->data = at + 8;
+            wav->size = available - wav->data < chunk[1] ? available - wav->data : chunk[1];
+            if (wav->info.rate <= 0 || (wav->info.channels != 1 && wav->info.channels != 2)) {
+                goto bad;
+            }
+            wav->size -= wav->size % (DWORD)(wav->info.channels * 2);
+            wav->magic = WAV_MAGIC;
+            return 1;
+        }
+        if (chunk[1] > 0x7ffffff0u) {
+            break;
+        }
+        at += 8 + ((chunk[1] + 1) & ~1u);
+    }
+bad:
+    CloseHandle(wav->file);
+    zero_bytes(wav, sizeof(*wav));
+    return 0;
+}
+
+static long source_read(void *source, char *buffer, int length, int *stream) {
+    WavFile *wav = (WavFile *)source;
+    DWORD got = 0;
+    if (!is_wav(source)) {
+        return g_ov_read(source, buffer, length, 0, 2, 1, stream);
+    }
+    length -= length % (wav->info.channels * 2);
+    if ((DWORD)length > wav->size - wav->position) {
+        length = (int)(wav->size - wav->position);
+    }
+    if (SetFilePointer(wav->file, (LONG)(wav->data + wav->position), 0, FILE_BEGIN) == INVALID_SET_FILE_POINTER ||
+        !ReadFile(wav->file, buffer, (DWORD)length, &got, 0)) {
+        return 0;
+    }
+    got -= got % (DWORD)(wav->info.channels * 2);
+    wav->position += got;
+    return (long)got;
+}
+
+static OggVorbisInfo *source_info(void *source) {
+    return is_wav(source) ? &((WavFile *)source)->info : g_ov_info(source, -1);
+}
+
+static LONGLONG source_total(void *source) {
+    WavFile *wav = (WavFile *)source;
+    return is_wav(source) ? (LONGLONG)(wav->size / (DWORD)(wav->info.channels * 2)) : g_ov_pcm_total(source, -1);
+}
+
+static int source_seek(void *source, DWORD sample) {
+    WavFile *wav = (WavFile *)source;
+    if (!is_wav(source)) {
+        return g_ov_pcm_seek(source, (LONGLONG)sample);
+    }
+    if (sample > wav->size / (DWORD)(wav->info.channels * 2)) {
+        return -1;
+    }
+    wav->position = sample * (DWORD)(wav->info.channels * 2);
+    return 0;
+}
+
+static void source_clear(void *source) {
+    if (is_wav(source)) {
+        CloseHandle(((WavFile *)source)->file);
+        ((WavFile *)source)->magic = 0;
+    } else {
+        g_ov_clear(source);
+    }
+}
+
 static int open_track(int track, void *vorbis_file) {
     char path[MAX_PATH];
-    if (track < 1 || track > MAX_TRACK || !load_vorbis_functions()) {
+    DWORD attributes;
+    if (track < 1 || track > MAX_TRACK) {
         return 0;
     }
     make_track_path(track, path, sizeof(path));
     zero_bytes(vorbis_file, OGG_FILE_BYTES);
-    return g_ov_fopen(path, vorbis_file) == 0;
+    attributes = GetFileAttributesA(path);
+    if (attributes != INVALID_FILE_ATTRIBUTES && load_vorbis_functions() && g_ov_fopen(path, vorbis_file) == 0) {
+        return 1;
+    }
+    zero_bytes(vorbis_file, OGG_FILE_BYTES);
+    if (text_length(path) > 4) {
+        text_copy(path + text_length(path) - 3, "wav", 4);
+        return wav_open(path, (WavFile *)vorbis_file);
+    }
+    return 0;
 }
 
 static void probe_track(int track) {
@@ -375,13 +488,13 @@ static void probe_track(int track) {
         return;
     }
     if (open_track(track, vorbis_file)) {
-        info = g_ov_info(vorbis_file, -1);
-        total = g_ov_pcm_total(vorbis_file, -1);
+        info = source_info(vorbis_file);
+        total = source_total(vorbis_file);
         entry->present = 1;
         if (info != 0 && info->rate > 0 && total > 0 && total < 0xffffffffLL) {
             entry->length_ms = samples_to_ms((DWORD)total, (DWORD)info->rate);
         }
-        g_ov_clear(vorbis_file);
+        source_clear(vorbis_file);
     }
     HeapFree(GetProcessHeap(), 0, vorbis_file);
 }
@@ -560,11 +673,11 @@ static int decode_open(DecodeContext *context, int track, DWORD offset_ms, const
         if (track_present(track) && open_track(track, context->vorbis_file)) {
             context->file_open = 1;
             context->track = track;
-            info = g_ov_info(context->vorbis_file, -1);
+            info = source_info(context->vorbis_file);
             context->rate = (info != 0 && info->rate > 0) ? (DWORD)info->rate : 44100u;
             context->channels = (info != 0 && (info->channels == 1 || info->channels == 2))
                                     ? (DWORD)info->channels : 2u;
-            total = g_ov_pcm_total(context->vorbis_file, -1);
+            total = source_total(context->vorbis_file);
             context->end_sample = (total > 0 && total < 0xffffffffLL) ? (DWORD)total : 0xffffffffu;
             if (track == range->to_track) {
                 DWORD limit = ms_to_samples(range->to_ms, context->rate);
@@ -576,13 +689,13 @@ static int decode_open(DecodeContext *context, int track, DWORD offset_ms, const
             if (offset_ms != 0) {
                 DWORD start = ms_to_samples(offset_ms, context->rate);
                 if (start >= context->end_sample) {
-                    g_ov_clear(context->vorbis_file);
+                    source_clear(context->vorbis_file);
                     context->file_open = 0;
                     ++track;
                     offset_ms = 0;
                     continue;
                 }
-                if (g_ov_pcm_seek(context->vorbis_file, (LONGLONG)start) == 0) {
+                if (source_seek(context->vorbis_file, start) == 0) {
                     context->sample = start;
                 }
             }
@@ -597,7 +710,7 @@ static int decode_open(DecodeContext *context, int track, DWORD offset_ms, const
 
 static void decode_close(DecodeContext *context) {
     if (context->file_open) {
-        g_ov_clear(context->vorbis_file);
+        source_clear(context->vorbis_file);
         context->file_open = 0;
     }
 }
@@ -621,7 +734,7 @@ static DWORD decode_fill(DecodeContext *context, const PlayRange *range, char *b
             if (want > left) {
                 want = left;
             }
-            decoded = g_ov_read(context->vorbis_file, buffer + filled, (int)want, 0, 2, 1, &bitstream);
+            decoded = source_read(context->vorbis_file, buffer + filled, (int)want, &bitstream);
             if (decoded == -3) { /* OV_HOLE: recoverable gap in the stream */
                 continue;
             }

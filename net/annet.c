@@ -20,6 +20,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <stdint.h>
+#include "../common/anbuild.h"
 
 void (*__xi_a[])(void) = { 0 };
 void (*__xi_z[])(void) = { 0 };
@@ -52,11 +53,14 @@ struct membership { /* ip_mreq */
 #define SIO_UDP_CONNRESET 0x9800000c
 #endif
 
-#define I32(address) (*(volatile int32_t *)(uintptr_t)(address))
-#define U8(address) (*(volatile uint8_t *)(uintptr_t)(address))
+/* The two builds have different object types and cannot play together. */
+#define PROTOCOL ((uint8_t)(2 + (g_build == BUILD_GOLD ? 64 : 0)))
+
+#define I32(address) (*(volatile int32_t *)AT(address))
+#define U8(address) (*(volatile uint8_t *)AT(address))
 
 enum {
-    PROTOCOL = 1,
+
     PORT_FIRST = 47630,
     PORT_COUNT = 8,
     MAX_LINKS = 8,
@@ -1489,7 +1493,7 @@ static VOID CALLBACK refresh_list(HWND window, UINT message, UINT_PTR id, DWORD 
     }
     if (found) {
         trace("list of games changed, refreshing");
-        ((void(__cdecl *)(int, void *))0x0042cef0)(0, *(void **)(button + 0x64));
+        ((void(__cdecl *)(int, void *))AT(0x0042cef0))(0, *(void **)(button + 0x64));
     }
 }
 
@@ -2060,7 +2064,7 @@ static HRESULT WINAPI hook_create_instance(const GUID *class_id, IUnknown *outer
     return g_create_instance(class_id, outer, context, iid, out);
 }
 
-/* Replaces ole32!CoCreateInstance in the import table of AN.exe. */
+/* Replaces ole32!CoCreateInstance in the import table of the game. */
 static void install(void) {
     uint8_t *base = (uint8_t *)GetModuleHandleA(0);
     const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)base;
@@ -2070,7 +2074,7 @@ static void install(void) {
     DWORD old;
     HMODULE ole = GetModuleHandleA("ole32.dll");
     void *wanted = ole ? (void *)(uintptr_t)GetProcAddress(ole, "CoCreateInstance") : 0;
-    if ((uintptr_t)base != 0x00400000 || nt->FileHeader.TimeDateStamp != 0x39a25c47 || !wanted) {
+    if (g_build == BUILD_UNKNOWN || !wanted) {
         return;
     }
     directory = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IAT];
@@ -2118,6 +2122,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
         InitializeCriticalSection(&g_lock);
         g_reply_event = CreateEventA(0, FALSE, FALSE, 0);
         load_settings();
+        an_detect_build();
         install();
         trace("annet loaded, game: %d", g_in_game);
     }

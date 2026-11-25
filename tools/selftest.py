@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import shutil
 import struct
 import subprocess
@@ -26,9 +27,13 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
+
+
+import make_edits  # noqa: E402
 import patch_resolution as pr  # noqa: E402
 
 failures = 0
+BUILD = pr.GOG
 
 
 def check(condition: bool, name: str, detail: str = "") -> None:
@@ -112,7 +117,7 @@ def allowed_ranges(original: bytes, audio: bool, debug: bool,
     text = next(s for s in pr.pe_sections(original) if s["name"] == ".text")
     header = int(text["header"]) + 8
     allowed = [(header, header + 4)]
-    for va, _, new, _ in pr.resolution_edits():
+    for va, _, new, _ in pr.resolution_edits(BUILD, original):
         allowed.append((va - pr.IMAGE_BASE, va - pr.IMAGE_BASE + len(new)))
     allowed += import_name_ranges(original, audio, debug, native, view, net)
     return allowed
@@ -136,24 +141,24 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
 
     text = next(s for s in pr.pe_sections(patched) if s["name"] == ".text")
     text_end = pr.IMAGE_BASE + int(text["rva"]) + int(text["virtual_size"])
-    caves = [(va, len(new)) for va, _, new, what in pr.resolution_edits() if what.endswith("cave")]
+    caves = [(va, len(new)) for va, _, new, what in pr.resolution_edits(BUILD, original) if what.endswith("cave")]
     check(all(va + size <= text_end for va, size in caves), f"{name}: caves inside .text VirtualSize",
           f".text ends at 0x{text_end:x}")
     check(int(text["virtual_size"]) <= int(text["raw_size"]), f"{name}: VirtualSize within raw data")
 
-    _, targets = pr.build_resolution_cave()
-    check(jump_target(patched, pr.PATCH_SITE_VA) == targets["cycle"], f"{name}: resolution hook targets cave")
-    check(jump_target(patched, pr.LABEL_PATCH_SITE_VA) == targets["label"], f"{name}: label hook targets helper")
-    check(jump_target(patched, pr.INITIAL_LABEL_SITE_VA) == targets["initial_label"],
+    _, targets = pr.build_resolution_cave(BUILD)
+    check(jump_target(patched, BUILD.at(pr.PATCH_SITE_VA)) == targets["cycle"], f"{name}: resolution hook targets cave")
+    check(jump_target(patched, BUILD.at(pr.LABEL_PATCH_SITE_VA)) == targets["label"], f"{name}: label hook targets helper")
+    check(jump_target(patched, BUILD.at(pr.INITIAL_LABEL_SITE_VA)) == targets["initial_label"],
           f"{name}: initial label hook targets cave")
-    for va, _, expected, description in pr.resolution_edits():
+    for va, _, expected, description in pr.resolution_edits(BUILD, original):
         offset = va - pr.IMAGE_BASE
         check(patched[offset:offset + len(expected)] == expected, f"{name}: 0x{va:08x} {description}")
-    check(jump_target(patched, pr.PANEL_DRAW_SITE_VA) == pr.PANEL_CAVE_VA, f"{name}: panel hook targets cave")
+    check(jump_target(patched, BUILD.at(pr.PANEL_DRAW_SITE_VA)) == BUILD.at(pr.PANEL_CAVE_VA), f"{name}: panel hook targets cave")
     # The hook replaces whole instructions; the code after it is untouched.
-    panel_end = pr.PANEL_DRAW_SITE_VA + len(pr.EXPECTED_PANEL_DRAW_SITE)
-    check(panel_end == pr.PANEL_DRAW_CONTINUE_VA, f"{name}: panel hook ends at its return address")
-    for va in (panel_end, pr.CONTINUE_VA):
+    panel_end = BUILD.at(pr.PANEL_DRAW_SITE_VA) + len(pr.EXPECTED_PANEL_DRAW_SITE)
+    check(panel_end == BUILD.at(pr.PANEL_DRAW_CONTINUE_VA), f"{name}: panel hook ends at its return address")
+    for va in (panel_end, BUILD.at(pr.CONTINUE_VA)):
         offset = va - pr.IMAGE_BASE
         check(patched[offset:offset + 16] == original[offset:offset + 16],
               f"{name}: return address 0x{va:x} keeps the original code")
@@ -163,17 +168,25 @@ def check_variant(original: bytes, patched: bytes, name: str, audio: bool, debug
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", type=Path, default=pr.DEFAULT_SOURCE, help="Unmodified AN.exe")
+    parser.add_argument("--source", type=Path, default=pr.DEFAULT_SOURCE, help="Unmodified AN.exe (GOG), or the Gold Edition's DvGeUpd303.exe / dvge.exe 3.03")
     args = parser.parse_args()
     source = args.source.resolve()
     if not source.is_file():
         print(f"AN.exe not found: {source}", file=sys.stderr)
         return 2
+    source_digest = hashlib.sha256(source.read_bytes()).hexdigest()
     original = source.read_bytes()
-    original_digest = hashlib.sha256(original).hexdigest()
-    check(original_digest == pr.ORIGINAL_SHA256, "source is the supported AN.exe build")
-    if failures:
+    original = pr.embedded_executable(original) or original
+    global BUILD
+    try:
+        BUILD = pr.identify(original)
+    except pr.PatchError as error:
+        check(False, "source is a supported build", str(error))
         return failures
+    print(f"Build: {BUILD.name}")
+
+    stored = json.loads((TOOLS.parent / "common/edits.json").read_text())["builds"]
+    check(make_edits.edits(original) in stored, "common/edits.json is up to date (tools/make_edits.py)")
 
     with tempfile.TemporaryDirectory(prefix="an-selftest-") as temp:
         work = Path(temp)
@@ -193,7 +206,12 @@ def main() -> int:
             ("native --audio", "patch_native.py", ["--audio"], True, False),
             ("native --debug --audio", "patch_native.py", ["--debug", "--audio"], True, True),
         ]
+        scripts = ["patch_resolution.py", "patch_widescreen.py", "patch_native.py"]
+        if BUILD is not pr.GOG:  # the reimplemented functions are GOG only
+            scripts.remove("patch_native.py")
         for name, script, extra, audio, debug in variants:
+            if script not in scripts or (BUILD is not pr.GOG and "--native" in extra):
+                continue
             first = work / f"{name.replace(' ', '_')}-1.exe"
             second = work / "nested" / "missing" / f"{name.replace(' ', '_')}-2.exe"
             result_a = run(script, "--source", str(source), "--output", str(first), *extra)
@@ -213,7 +231,7 @@ def main() -> int:
         # Error handling.
         wrong = work / "wrong.exe"
         wrong.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
-        for script in ("patch_resolution.py", "patch_widescreen.py", "patch_native.py"):
+        for script in scripts:
             result = run(script, "--source", str(wrong), "--output", str(work / "out.exe"))
             check(result.returncode != 0 and "unexpected input SHA-256" in result.stderr
                   and "Traceback" not in result.stderr, f"{script}: wrong input hash refused")
@@ -223,11 +241,11 @@ def main() -> int:
             copy = work / "copy.exe"
             shutil.copyfile(source, copy)
             result = run(script, "--source", str(copy), "--output", str(copy))
-            check(result.returncode != 0 and copy.read_bytes() == original,
+            check(result.returncode != 0 and copy.read_bytes() == source.read_bytes(),
                   f"{script}: output == source refused, input untouched")
         check(not (work / "out.exe").exists(), "no output written for refused inputs")
 
-    check(hashlib.sha256(source.read_bytes()).hexdigest() == original_digest, "original AN.exe unchanged")
+    check(hashlib.sha256(source.read_bytes()).hexdigest() == source_digest, "original executable unchanged")
     print(f"{failures} failure(s)")
     return failures
 

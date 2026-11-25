@@ -1,6 +1,6 @@
 /*
- * anvid.dll - UI scale and closer map zoom for AN.exe (GOG build, with the
- * patches of tools/patch_resolution.py).
+ * anvid.dll - UI scale and closer map zoom for AN.exe (GOG) and dvge.exe (Gold
+ * 3.03), with the patches of tools/patch_resolution.py.
  *
  * The game zooms the map out by itself (mouse wheel, tile size 64..16 pixels,
  * 0x004afb54). This DLL continues beyond its closest step and scales the side
@@ -19,6 +19,7 @@
  */
 #include <windows.h>
 #include <stdint.h>
+#include "../common/anbuild.h"
 
 void (*__xi_a[])(void) = { 0 };
 void (*__xi_z[])(void) = { 0 };
@@ -28,9 +29,9 @@ void (*__xt_a[])(void) = { 0 };
 void (*__xt_z[])(void) = { 0 };
 
 #define THISCALL __attribute__((thiscall))
-#define I32(address) (*(volatile int32_t *)(uintptr_t)(address))
-#define PTR(address) (*(void *volatile *)(uintptr_t)(address))
-#define U8(address) (*(volatile uint8_t *)(uintptr_t)(address))
+#define I32(address) (*(volatile int32_t *)AT(address))
+#define PTR(address) (*(void *volatile *)AT(address))
+#define U8(address) (*(volatile uint8_t *)AT(address))
 
 enum { PANEL = 192, PANEL_MIN_HEIGHT = 600, MAP_MIN_WIDTH = 640, MAP_MIN_HEIGHT = 480, CLOSEST_TILE = 0x400000 };
 
@@ -413,14 +414,14 @@ static void change_view(int x, int y) {
     tile_x += map[9];
     tile_y += map[10];
     METHOD(map, 0xc, method_fn)(map);
-    ((state_fn)0x0043b050)(MAP_RENDERER, 0);
+    ((state_fn)AT(0x0043b050))(MAP_RENDERER, 0);
     if (old_ui != g_ui) {
         void *panel = SIDE_PANEL;
-        ((set_rect_fn)0x0048b520)(panel, g_width - PANEL, I32(0x004b3884), PANEL, I32(0x004b3878));
-        ((load_art_fn)0x00416060)(panel, I32(0x004b3878) > 600 ? "INTERFACE1024" : "INTERFACE800");
+        ((set_rect_fn)AT(0x0048b520))(panel, g_width - PANEL, I32(0x004b3884), PANEL, I32(0x004b3878));
+        ((load_art_fn)AT(0x00416060))(panel, I32(0x004b3878) > 600 ? "INTERFACE1024" : "INTERFACE800");
     }
-    memory = ((void *(__cdecl *)(unsigned int))0x00493031)(0x2c);
-    MAP_OBJECT = memory ? ((new_map_fn)0x00443520)(memory, tile_x, tile_y) : 0;
+    memory = ((void *(__cdecl *)(unsigned int))AT(0x00493031))(0x2c);
+    MAP_OBJECT = memory ? ((new_map_fn)AT(0x00443520))(memory, tile_x, tile_y) : 0;
     save_settings();
 }
 
@@ -558,7 +559,7 @@ static struct hook g_hooks[] = {
       (void **)&g_original_mouse_moved },
 };
 
-static int same(uint32_t address, const uint8_t *bytes, int size) {
+static int same(uintptr_t address, const uint8_t *bytes, int size) {
     const uint8_t *site = (const uint8_t *)(uintptr_t)address;
     int i;
     for (i = 0; i < size; ++i) {
@@ -581,23 +582,24 @@ static void install(void) {
     uint8_t *code;
     DWORD old;
     int i, k;
-    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)GetModuleHandleA(0);
-    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const uint8_t *)dos + dos->e_lfanew);
-    if ((uintptr_t)dos != 0x00400000 || nt->FileHeader.TimeDateStamp != 0x39a25c47) {
+    an_detect_build();
+    if (g_build == BUILD_UNKNOWN) {
         return;
     }
     for (i = 0; i < COUNT(g_hooks); ++i) {
-        if (!same(g_hooks[i].address, g_hooks[i].original, g_hooks[i].size)) {
+        if (!same(AT(g_hooks[i].address), g_hooks[i].original, g_hooks[i].size)) {
             return;
         }
     }
     code = VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (code == 0 ||
-        !VirtualProtect((void *)0x00486000, 0x6000, PAGE_EXECUTE_READWRITE, &old)) {
+    if (code == 0) {
         return;
     }
     for (i = 0; i < COUNT(g_hooks); ++i) {
-        uint8_t *site = (uint8_t *)(uintptr_t)g_hooks[i].address;
+        uint8_t *site = (uint8_t *)AT(g_hooks[i].address);
+        if (!VirtualProtect(site, 16, PAGE_EXECUTE_READWRITE, &old)) {
+            return;
+        }
         if (g_hooks[i].trampoline != 0) {
             *g_hooks[i].trampoline = code;
             for (k = 0; k < g_hooks[i].size; ++k) {
@@ -610,8 +612,8 @@ static void install(void) {
         }
         site[0] = 0xe9;
         put_address(site + 1, (uint32_t)(uintptr_t)g_hooks[i].replacement - (uint32_t)(uintptr_t)(site + 5));
+        VirtualProtect(site, 16, old, &old);
     }
-    VirtualProtect((void *)0x00486000, 0x6000, old, &old);
     FlushInstructionCache(GetCurrentProcess(), 0, 0);
 }
 

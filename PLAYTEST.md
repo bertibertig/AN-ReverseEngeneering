@@ -190,6 +190,17 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **Windows:** `anhook.dll` lädt (Druckdialog-Weiterleitung `PrintDlgA` stört nicht), Hooks aktiv
 - [ ] `AN_HOOK_DISABLE=1`: Log meldet „no hooks installed“, Spiel läuft normal
 
+## Patch-Skripte und Gold Edition (noch nicht committet)
+
+- [ ] **Windows:** `windows\patch.cmd` findet die GOG-Version, `AN-patched.exe` startet; `-Uninstall` räumt auf
+- [ ] **Windows (PowerShell 5.1):** `patch.ps1 -GameDir …` läuft ohne Fehlermeldung
+- [ ] `sh linux/patch.sh SPIELORDNER`, dann `play-proton.sh`: Spiel startet mit Musik
+      — Proton (headless, 2026-11-25): startet, Intro läuft
+- [ ] Gold 3.03: `--update DvGeUpd303.exe --cue CD01.cue`; Menüs, Auflösungen, Musik aus WAV
+      — Proton (headless, 2026-11-25): Menüs und Auflösungen ok; Partie startet nicht (CD-Prüfung von 3.03, siehe notes/gold.md)
+- [ ] Gold 3.03 **mit passender Original-CD**: Partie, UI-Größe/Zoom, Mehrspieler
+- [ ] GOG und Gold sehen gegenseitig keine Mehrspieler-Partien
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle

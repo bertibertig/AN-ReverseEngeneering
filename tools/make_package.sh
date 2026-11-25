@@ -1,0 +1,32 @@
+#!/bin/sh
+# Builds the patch packages for players (no game file inside):
+#   dist/alien-nations-patch-windows.zip   patch.ps1, edits.json, dll/
+#   dist/alien-nations-patch-linux.tar.gz  patch.sh, tools/, common/, dll/
+# The DLLs are built with mingw-w64 unless AN_DLL_TOOLCHAIN says otherwise.
+set -eu
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo"
+export AN_DLL_TOOLCHAIN="${AN_DLL_TOOLCHAIN:-mingw}"
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/dll" dist
+for name in oggmm anvid annet antrace; do
+  sh "tools/build_$name.sh" "$work/dll/$name.dll" >/dev/null
+done
+
+win="$work/alien-nations-patch-windows"
+mkdir -p "$win"
+cp -R "$work/dll" windows/patch.ps1 windows/patch.cmd common/edits.json "$win/"
+
+lin="$work/alien-nations-patch-linux"
+mkdir -p "$lin/tools" "$lin/common"
+cp -R "$work/dll" linux/patch.sh linux/alien-nations "$lin/"
+cp tools/patch_resolution.py tools/patch_widescreen.py tools/extract_cd_music.py "$lin/tools/"
+cp common/addresses.h "$lin/common/"
+
+rm -f dist/alien-nations-patch-windows.zip dist/alien-nations-patch-linux.tar.gz
+python3 -c 'import shutil,sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2], sys.argv[3])' \
+  dist/alien-nations-patch-windows "$work" alien-nations-patch-windows
+tar -C "$work" -czf dist/alien-nations-patch-linux.tar.gz alien-nations-patch-linux
+ls -l dist

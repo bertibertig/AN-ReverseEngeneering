@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the widescreen patch for AN.exe, optionally with the proxy DLLs.
+"""Create the widescreen patch for AN.exe or dvge.exe (Gold 3.03), optionally with the proxy DLLs.
 
 The code changes are those of patch_resolution.py (native layout at
 1680x1050, 1920x1080 and 1920x1200);
@@ -15,10 +15,11 @@ from pathlib import Path
 
 from patch_resolution import (
     DEFAULT_SOURCE,
+    GOG,
     MODE_CYCLE,
-    ORIGINAL_SHA256,
     PatchError,
     apply_resolution_patch,
+    identify,
     load_original,
     replace_import_dll,
     write_output,
@@ -42,6 +43,9 @@ def patch(
     view: bool = False, net: bool = False,
 ) -> None:
     data = load_original(source, output)
+    build = identify(data)
+    if native_hooks and build is not GOG:
+        raise PatchError("the native hooks exist for the GOG AN.exe only")
     apply_resolution_patch(data)
     if audio_proxy:
         replace_import_dll(data, AUDIO_IMPORT_NAME, AUDIO_PROXY_NAME)
@@ -56,7 +60,7 @@ def patch(
 
     write_output(output, data)
     print(f"Wrote {output}")
-    print(f"Original SHA-256: {ORIGINAL_SHA256}")
+    print(f"Original SHA-256: {build.sha256} ({build.name})")
     print(f"Patched SHA-256:  {hashlib.sha256(data).hexdigest()}")
     print(f"Resolution cycle: {MODE_CYCLE}")
     if audio_proxy:
