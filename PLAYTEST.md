@@ -218,6 +218,12 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] Gold 3.03 **mit passender Original-CD**: Partie, UI-Größe/Zoom, Mehrspieler
 - [ ] GOG und Gold sehen gegenseitig keine Mehrspieler-Partien
 
+## Release v1.0 (Tag v1.0, Pakete aus GitHub Actions)
+
+- [ ] `alien-nations-patch-v1.0-windows.zip` herunterladen, entpacken, `patch.cmd` auf die GOG-Version: Spiel startet mit Musik, Mehrspieler-Liste findet andere
+- [ ] `alien-nations-patch-v1.0-linux.tar.gz`: `sh patch.sh SPIELORDNER`, Start über Proton
+- [ ] `VERSION` im Paket zeigt `v1.0`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
