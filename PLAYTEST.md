@@ -235,6 +235,15 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **XP:** `/shortcut` legt die Desktop-Verknüpfung an, `/uninstall` entfernt alle erzeugten Dateien
 - [ ] **Win 10/11:** die neuen DLLs (ohne C-Runtime, ohne SSE2) laufen auch dort wie vorher
 
+## Gold-Musik aus dem CD-Image (`windows/rip-music.cmd`, `anrip.exe`, noch nicht committet)
+
+- [ ] **XP:** `.cue` des Gold-Images auf `rip-music.cmd` ziehen: Ordner wird über `%WINDIR%\DieVölkerGold.ini` gefunden, `Bin\music\Track02.wav` … `Track11.wav` entstehen, Fortschritt im Fenster
+- [ ] **XP:** ohne vorherigen Patch (mit `/update:DvGeUpd303.exe`): danach `dvge-patched.exe` vorhanden und spielt im Menü Track02
+- [ ] **XP:** zweiter Aufruf bei schon gepatchtem Spiel: meldet „plays this music“, patcht nicht erneut
+- [ ] **XP:** großes Image (≈ 650 MB) auf einem PC mit wenig RAM: Speicherbedarf bleibt klein, Dauer notieren
+- [ ] **Win 10/11:** dasselbe mit einem Image aus einer Datei pro Track (`Track 02.bin`) und mit CloneCD (`.ccd`)
+- [ ] Spiel: Menümusik Track02, Partie Track03 ff., Lautstärkeregler wirkt (WAV statt OGG)
+
 ## Release v1.1 (Tag v1.1, Pakete aus GitHub Actions)
 
 - [ ] **XP:** `alien-nations-patch-v1.1-windows.zip` entpacken, `patch-xp.cmd` auf die GOG-Version: Spiel startet mit Musik
@@ -250,5 +259,6 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
 - `sh tools/test_anhook.sh --game`: anhook.dll im laufenden Spiel bis zum Hauptmenü (Xvfb, Null-Sink), Verify-Modus ohne Abweichung
 - `sh tools/test_proton.sh`: Proton bis zur ersten Tutorial-Mission (Xvfb, Null-Sink), kein Absturz, Musik per Kreuzkorrelation erkannt (Menü Track02, Mission Track03)
+- `sh tools/test_anrip.sh`: anrip.exe unter Wine mit erzeugten Images (eine Datei = gleich wie `extract_cd_music.py`, eine Datei pro Track mit MOTOROLA/WAVE und Umlaut-Pfad, CloneCD, Fehlerfälle)
 - `node tools/test_patch_xp.js AN.exe`: SHA-256, CUE, WAV-Kopf, Updater-Ausschnitt und alle 16 Feature-Kombinationen des XP-Skripts gegen `edits.json`
 - `tools/selftest.py` prüft zusätzlich, dass der Code hinter jedem Cave-Rücksprung unverändert ist (Commit 0174810)

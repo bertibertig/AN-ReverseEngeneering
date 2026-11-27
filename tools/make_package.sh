@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the patch packages for players (no game file inside):
-#   dist/alien-nations-patch-windows.zip   patch.ps1, patch-xp.js, edits.json, dll/
+#   dist/alien-nations-patch-windows.zip   patch.ps1, patch-xp.js, rip-music.cmd,
+#                                          anrip.exe, edits.json, dll/
 #   dist/alien-nations-patch-linux.tar.gz  patch.sh, tools/, common/, dll/
 # Both contain a VERSION file (AN_VERSION, else git describe).
 # The DLLs are built with mingw-w64 unless AN_DLL_TOOLCHAIN says otherwise.
@@ -15,11 +16,12 @@ mkdir -p "$work/dll" dist
 for name in oggmm anvid annet antrace; do
   sh "tools/build_$name.sh" "$work/dll/$name.dll" >/dev/null
 done
+sh tools/build_anrip.sh "$work/anrip.exe" >/dev/null
 
 win="$work/alien-nations-patch-windows"
 mkdir -p "$win"
 cp -R "$work/dll" windows/patch.ps1 windows/patch.cmd windows/patch-xp.js windows/patch-xp.cmd \
-  common/edits.json "$win/"
+  windows/rip-music.cmd "$work/anrip.exe" common/edits.json "$win/"
 
 lin="$work/alien-nations-patch-linux"
 mkdir -p "$lin/tools" "$lin/common"

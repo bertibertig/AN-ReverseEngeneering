@@ -232,6 +232,7 @@ python3 tools/selftest.py        # all patch variants (needs local AN.exe)
 sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
 sh tools/test_oggmm.sh --volume  # measures the music volume scaling
 sh tools/test_annet.sh           # multiplayer transport under Wine (--lan: with delay and loss)
+sh tools/test_anrip.sh           # anrip.exe (CD image -> WAV) under Wine
 sh tools/test_anhook.sh          # reimplemented functions vs. original code
 sh tools/test_anhook.sh --game   # anhook.dll in the running game (Xvfb, silent)
 sh tools/test_proton.sh          # Proton: menu -> first mission, music check (silent)
@@ -267,6 +268,16 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
   `/edition:gog|gold /update:FILE /cue:FILE /dlldir:DIR /nomusic /noview
   /nonet /shortcut /uninstall`. With the original Gold CD in the drive,
   `/nomusic` lets the game play the CD's audio tracks itself.
+- Gold music from a CD image: drag the `.cue` (or CloneCD `.ccd`) onto
+  `windows\rip-music.cmd`, or `rip-music.cmd D:\CD01.cue [/gamedir:"C:\..."]
+  [/update:DvGeUpd303.exe]`. It copies the audio tracks to `Bin\music\TrackNN.wav`
+  with `anrip.exe` (Windows XP and later; reads in 1 MiB blocks; CUE with one
+  image or one file per track, BINARY/MOTOROLA/WAVE, CloneCD) and then
+  patches the Gold game with music, unless a patched `dvge-patched.exe`
+  with music is already there. The game folder comes from
+  `%WINDIR%\DieVölkerGold.ini` when `/gamedir` is left out. `patch-xp.cmd
+  /cue:` uses `anrip.exe` too. Build: `sh tools/build_anrip.sh`; test:
+  `sh tools/test_anrip.sh` (Wine, generated images).
   `node tools/test_patch_xp.js [AN.exe]` checks its logic (Wine lacks
   `ADODB.Stream.LoadFromFile` and MSXML `bin.hex`, so the script itself
   cannot run under Wine).

@@ -14,7 +14,11 @@
 //                  version is found through the registry when omitted
 //   /edition:X     auto (default), gog or gold
 //   /update:FILE   Gold: DvGeUpd303.exe (or an installed dvge.exe 3.03)
-//   /cue:FILE      Gold: CUE sheet of a CD image; audio tracks -> Bin\music
+//   /cue:FILE      Gold: CUE sheet (or CloneCD .ccd) of a CD image; its audio
+//                  tracks are copied to Bin\music (with anrip.exe next to this
+//                  script; without it only single-image CUE sheets, in memory)
+//   /musiconly     with /cue: copy the music first and patch only when no
+//                  patched game with music is there yet (rip-music.cmd)
 //   /dlldir:DIR    folder with oggmm.dll, anvid.dll, annet.dll, antrace.dll
 //                  (default: "dll" next to this script)
 //   /nomusic       leave out the OGG/WAV music DLL (the game then plays the
@@ -188,7 +192,7 @@ function wavHeader(dataBytes) {
 
 // ---------------------------------------------------------------- Windows
 
-var fso, shell;
+var fso, shell, here;
 
 function say(text) { WScript.Echo(text); }
 
@@ -251,7 +255,29 @@ function writeFailed(where, error) {
         "  Log in as an administrator, or install the game outside of Program Files.");
 }
 
+// The audio tracks of a CD image as folder\TrackNN.wav: with anrip.exe
+// (reads in blocks, CUE with one or more files, CloneCD), otherwise in memory
+// through ADODB.Stream (CUE with one image).
 function exportCdMusic(cuePath, folder) {
+    var ripper = fso.BuildPath(here, "anrip.exe");
+    if (fso.FileExists(ripper)) {
+        say("Copying the music from the CD image...");
+        var command = "\"" + ripper + "\" \"" + cuePath + "\" \"" + folder + "\"";
+        var job = shell.Exec(command), code;
+        try {
+            while (!job.StdOut.AtEndOfStream) { say(job.StdOut.ReadLine()); }
+            while (job.Status === 0) { WScript.Sleep(50); }
+            code = job.ExitCode;
+        } catch (e) {
+            // No output pipe (Wine's WSH): wait, then run it again with Run,
+            // which reports the exit code.
+            while (job.Status === 0) { WScript.Sleep(50); }
+            code = shell.Run(command, 0, true);
+        }
+        if (code !== 0) { fail("Copying the music failed (anrip.exe, exit code " + code + ")."); }
+        return;
+    }
+    say("Copying the music from the CD image (without anrip.exe: needs about as much free memory as the image is large)...");
     var cue = parseCue(fso.OpenTextFile(cuePath, 1).ReadAll());
     if (!cue.image) { fail("No FILE line in " + cuePath + "."); }
     var image = fso.BuildPath(fso.GetParentFolderName(cuePath), cue.image);
@@ -290,6 +316,37 @@ function exportCdMusic(cuePath, folder) {
     }
 }
 
+// Gold names its folder in %WINDIR%\DieVoelkerGold.ini, spelled with an
+// o-umlaut (HDDSearchPath).
+function findGoldGame() {
+    try {
+        var ini = fso.BuildPath(shell.ExpandEnvironmentStrings("%WINDIR%"), "DieV\u00f6lkerGold.ini");
+        if (!fso.FileExists(ini)) { return null; }
+        var lines = fso.OpenTextFile(ini, 1).ReadAll().split(/\r?\n/);
+        for (var i = 0; i < lines.length; i++) {
+            var m = /^\s*HDDSearchPath\s*=\s*(.*?)\s*$/i.exec(lines[i]);
+            if (!m || !m[1]) { continue; }
+            var path = m[1].replace(/[\\\/]+$/, "");
+            if (fso.FolderExists(fso.BuildPath(path, "Bin"))) { return path; }
+        }
+    } catch (e) { /* no or unreadable INI */ }
+    return null;
+}
+
+// A patched executable in bin that already loads oggmm.dll, or null.
+function patchedWithMusic(edits, bin) {
+    if (!fso.FileExists(fso.BuildPath(bin, "oggmm.dll"))) { return null; }
+    for (var i = 0; i < edits.builds.length; i++) {
+        var build = edits.builds[i];
+        var path = fso.BuildPath(bin, fso.GetBaseName(build.executable) + "-patched.exe");
+        if (!fso.FileExists(path) || fileSize(path) !== build.size || !hasFeature(build, "audio")) { continue; }
+        var edit = build.audio[0];
+        var want = String(edit[1]).toLowerCase();
+        if (readHex(path, edit[0], want.length / 2) === want) { return path; }
+    }
+    return null;
+}
+
 function findGogGame() {
     for (var i = 0; i < GOG_KEYS.length; i++) {
         try {
@@ -321,12 +378,21 @@ function flag(name) {
     return named(name) !== null;
 }
 
+function ripMusic(cue, music) {
+    if (!fso.FileExists(cue)) { fail("Not found: " + cue); }
+    try {
+        exportCdMusic(fso.GetAbsolutePathName(cue), music);
+    } catch (error) {
+        writeFailed(music, error);
+    }
+}
+
 function main() {
     fso = new ActiveXObject("Scripting.FileSystemObject");
     shell = new ActiveXObject("WScript.Shell");
-    var here = fso.GetParentFolderName(WScript.ScriptFullName);
+    here = fso.GetParentFolderName(WScript.ScriptFullName);
     var known = { gamedir: 1, edition: 1, update: 1, cue: 1, dlldir: 1, nomusic: 1, noview: 1,
-        nonet: 1, shortcut: 1, uninstall: 1 };
+        nonet: 1, shortcut: 1, uninstall: 1, musiconly: 1 };
     var i;
     var args = [];
     for (i = 0; i < WScript.Arguments.length; i++) { args.push(String(WScript.Arguments.Item(i))); }
@@ -336,8 +402,19 @@ function main() {
         if (!known[option]) { fail("Unknown option /" + option + " (see the top of patch-xp.js)."); }
     }
 
+    var edition = (named("edition") || "auto").toLowerCase();
+    if (edition !== "auto" && edition !== "gog" && edition !== "gold") { fail("/edition must be auto, gog or gold."); }
+    var cue = named("cue");
+    if (cue !== null && !cue) { fail("/cue needs a file: /cue:\"D:\\CD01.cue\"."); }
+    if (flag("musiconly") && (!cue || flag("nomusic"))) { fail("/musiconly needs /cue and no /nomusic."); }
+
     // ---- game folder ----
-    var gameDir = named("gamedir") || findGogGame();
+    var gameDir = named("gamedir");
+    if (!gameDir) {
+        if (edition === "gold") { gameDir = findGoldGame(); }
+        else if (edition === "gog") { gameDir = findGogGame(); }
+        else { gameDir = findGogGame() || findGoldGame(); }
+    }
     if (!gameDir) { fail("Game folder not found; pass it with /gamedir:\"C:\\...\"."); }
     if (!fso.FolderExists(gameDir)) { fail("Folder not found: " + gameDir); }
     gameDir = fso.GetAbsolutePathName(gameDir);
@@ -365,8 +442,19 @@ function main() {
     if (!editsFile) { fail("edits.json not found next to this script."); }
     var edits = parseEdits(fso.OpenTextFile(editsFile, 1).ReadAll());
 
-    var edition = (named("edition") || "auto").toLowerCase();
-    if (edition !== "auto" && edition !== "gog" && edition !== "gold") { fail("/edition must be auto, gog or gold."); }
+    // ---- music first (/musiconly) ----
+    var music = fso.BuildPath(bin, "music");
+    var ripped = false;
+    if (flag("musiconly")) {
+        ripMusic(cue, music);
+        ripped = true;
+        var ready = patchedWithMusic(edits, bin);
+        if (ready) {
+            say("Done. " + ready + " plays this music; start it as before.");
+            return;
+        }
+        say("No patched game with music in " + bin + " yet; patching it now.");
+    }
     var update = named("update");
     var candidates = [];
     if (update) { candidates.push(update); }
@@ -393,6 +481,7 @@ function main() {
         var text = "No supported executable found.";
         for (i = 0; i < seen.length; i++) { text += "\n  Not supported: " + seen[i]; }
         text += "\n  Supported: the GOG AN.exe and dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with /update).";
+        if (ripped) { text += "\n  The music is already in " + music + "."; }
         fail(text);
     }
     var build = found.build;
@@ -444,16 +533,10 @@ function main() {
     say("Wrote " + exe);
     say("Wrote " + debugExe + " (writes log files for bug reports)");
 
-    var music = fso.BuildPath(bin, "music");
-    var cue = named("cue");
-    if (cue) {
-        if (!fso.FileExists(cue)) { fail("Not found: " + cue); }
-        say("Copying the music from the CD image (needs about as much free memory as the image is large)...");
-        try {
-            exportCdMusic(fso.GetAbsolutePathName(cue), music);
-        } catch (error) {
-            writeFailed(music, error);
-        }
+    if (cue && !ripped) {
+        ripMusic(cue, music);
+    } else if (ripped) {
+        say("The music is in " + music + ".");
     } else if (!flag("nomusic") && !fso.FolderExists(music)) {
         say("Note: no Bin\\music folder; the game will be without music.");
         say("  Gold: pass /cue:CD01.cue, or run again with /nomusic to play the music from the CD in the drive.");

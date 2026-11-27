@@ -74,9 +74,12 @@ jobs:
       - name: Install clang, lld and Wine
         run: |
           sed -i '/^#\[multilib\]/{N;s/^#//gm}' /etc/pacman.conf
-          pacman -Syu --noconfirm --needed clang lld wine lib32-glibc git
+          pacman -Syu --noconfirm --needed clang lld wine lib32-glibc git python
 
       - uses: actions/checkout@v4
 
       - name: Run annet test
         run: AN_DLL_TOOLCHAIN=clang sh tools/test_annet.sh
+
+      - name: Run anrip test
+        run: AN_DLL_TOOLCHAIN=clang sh tools/test_anrip.sh

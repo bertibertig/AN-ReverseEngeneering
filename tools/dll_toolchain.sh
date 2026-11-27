@@ -12,6 +12,7 @@
 #
 # Provides: dll_toolchain (clang|mingw) and
 #   build_dll OUTPUT DEFFILE "CFLAGS" SOURCE... -- LIB...
+#   build_exe OUTPUT "CFLAGS" SOURCE... -- LIB...   (console program, see below)
 # where LIB is a plain DLL name (kernel32, user32, winmm).
 
 dll_repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,7 +55,7 @@ build_dll() {
     lib_files=""
     for lib in $libs; do lib_files="$lib_files $wine_libdir/lib$lib.a"; done
     # shellcheck disable=SC2086
-    clang $cflags --target=i686-windows-gnu -shared \
+    clang $cflags --target=i686-windows-gnu -march=i686 -shared \
       -o "$out" $sources "$def" \
       -I"$wine_include" \
       -isystem /usr/include \
@@ -80,6 +81,45 @@ build_dll() {
       -Wall -Wextra -Wno-unused-parameter -Wno-attributes -Wno-unknown-pragmas \
       -nostdlib -fno-builtin -fno-tree-loop-distribute-patterns -Wl,-e,_DllMain@12 \
       -Wl,--enable-stdcall-fixup \
+      -Wl,--major-os-version,5,--minor-os-version,1 \
+      -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
+      $lib_flags -lgcc
+  fi
+}
+
+# build_exe OUTPUT "CFLAGS" SOURCE... -- LIB...
+# A console program without C runtime; entry point: void __stdcall entry(void).
+build_exe() {
+  out="$1"; cflags="$2"; shift 2
+  sources=""
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    sources="$sources $1"; shift
+  done
+  [ $# -gt 0 ] && shift
+  libs="$*"
+  if [ "$dll_toolchain" = clang ]; then
+    lib_files=""
+    for lib in $libs; do lib_files="$lib_files $wine_libdir/lib$lib.a"; done
+    # shellcheck disable=SC2086
+    clang $cflags --target=i686-windows-gnu -march=i686 -mconsole -s \
+      -o "$out" $sources \
+      -I"$wine_include" \
+      -isystem /usr/include \
+      -isystem "$compiler_include" \
+      -fuse-ld=lld \
+      -Wall -Wextra -Wno-unused-parameter \
+      -nostdlib -Wl,--entry,_entry@0 \
+      -Wl,--major-os-version,5,--minor-os-version,1 \
+      -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
+      $lib_files
+  else
+    lib_flags=""
+    for lib in $libs; do lib_flags="$lib_flags -l$lib"; done
+    # shellcheck disable=SC2086
+    i686-w64-mingw32-gcc $cflags -mconsole -O2 -s \
+      -o "$out" $sources \
+      -Wall -Wextra -Wno-unused-parameter \
+      -nostdlib -fno-builtin -fno-tree-loop-distribute-patterns -Wl,-e,_entry@0 \
       -Wl,--major-os-version,5,--minor-os-version,1 \
       -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
       $lib_flags -lgcc

@@ -84,6 +84,24 @@ for (const file of process.argv.slice(2)) {
         check(got === expected(original, result.build, features), "  " + features.join("+"));
     }
     check(whole.length > 0, "  file read");
+
+    // patchedWithMusic: which patched executable already loads oggmm.dll.
+    const files = {};
+    const stem = result.build.executable.replace(/\.exe$/i, "");
+    context.fso = {
+        FileExists: (p) => Object.prototype.hasOwnProperty.call(files, p),
+        BuildPath: (a, b) => a + "\\" + b,
+        GetBaseName: (p) => p.replace(/\.[^.]*$/, ""),
+    };
+    context.fileSize = (p) => files[p].length / 2;
+    context.readHex = (p, offset, size) => files[p].substr(offset * 2, size * 2);
+    const exe = "Bin\\" + stem + "-patched.exe";
+    files[exe] = context.applyEdits(result.hex, result.build, ["base", "audio", "view"]);
+    check(context.patchedWithMusic(edits, "Bin") === null, "  no oggmm.dll: not ready");
+    files["Bin\\oggmm.dll"] = "00";
+    check(context.patchedWithMusic(edits, "Bin") === exe, "  patched with music: ready");
+    files[exe] = context.applyEdits(result.hex, result.build, ["base", "view"]);
+    check(context.patchedWithMusic(edits, "Bin") === null, "  patched without music: not ready");
 }
 
 console.log(failures + " failure(s)");
