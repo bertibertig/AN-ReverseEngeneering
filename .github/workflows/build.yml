@@ -63,6 +63,9 @@ jobs:
           sh tools/make_package.sh
           # Music proxy of the Gold package (that package itself needs the discs).
           sh tools/build_winmm.sh dist/winmm.dll
+          # The patcher of the Linux package must load without the repository.
+          mkdir -p /tmp/lin && tar xzf dist/alien-nations-patch-linux.tar.gz -C /tmp/lin
+          (cd /tmp/lin/alien-nations-patch-linux && python3 tools/patch_widescreen.py --help >/dev/null)
 
       - uses: actions/upload-artifact@v4
         with:

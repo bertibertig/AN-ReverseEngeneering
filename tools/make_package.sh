@@ -39,7 +39,7 @@ cp tools/patch_resolution.py tools/patch_widescreen.py tools/extract_cd_music.py
 # Gold without CD: tools/make_gold_package.sh builds the install package from
 # your own Flexbox and Gold CD images (with dll/winmm.dll).
 cp -R gold "$lin/gold"
-cp common/addresses.h "$lin/common/"
+cp common/addresses.h common/addresses_flexbox.h "$lin/common/"
 
 # VERSION in both packages: AN_VERSION (set by the release workflow), else git.
 version="${AN_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo unknown)}"
