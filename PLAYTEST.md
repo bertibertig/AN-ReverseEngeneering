@@ -235,7 +235,7 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **XP:** `/shortcut` legt die Desktop-Verknüpfung an, `/uninstall` entfernt alle erzeugten Dateien
 - [ ] **Win 10/11:** die neuen DLLs (ohne C-Runtime, ohne SSE2) laufen auch dort wie vorher
 
-## Gold-Musik aus dem CD-Image (`windows/rip-music.cmd`, `anrip.exe`, noch nicht committet)
+## Gold-Musik aus dem CD-Image (`windows/rip-music.cmd`, `anrip.exe`, Commit 9ce98d3)
 
 - [ ] **XP:** `.cue` des Gold-Images auf `rip-music.cmd` ziehen: Ordner wird über `%WINDIR%\DieVölkerGold.ini` gefunden, `Bin\music\Track02.wav` … `Track11.wav` entstehen, Fortschritt im Fenster
 - [ ] **XP:** ohne vorherigen Patch (mit `/update:DvGeUpd303.exe`): danach `dvge-patched.exe` vorhanden und spielt im Menü Track02
