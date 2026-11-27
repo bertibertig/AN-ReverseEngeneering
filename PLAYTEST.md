@@ -268,6 +268,8 @@ Lokales Paket `dist/die-voelker-gold` (nicht im Git): Flexbox-`dvge.exe` (März 
 - [ ] **Win 10/11:** `install.cmd` (fragt nach Adminrechten), Desktop-Verknüpfung „Die Voelker Gold“: Spiel startet ohne CD mit Musik aus `bin\music`
 - [ ] **Win 10/11:** als normaler Benutzer spielen und speichern (Schreibrechte im Spielordner), `install.cmd -Uninstall` sichert die Spielstände in „Dokumente“
 - [ ] Erneutes `install.sh`/`install.cmd` über eine bestehende Installation behält Spielstände und `dv.cfg`
+- [ ] **Win 10/11:** Flexbox normal von CD installieren, Gold-`.cue` auf `flexbox-music.cmd` ziehen: Musik (WAV) im Menü und in der Partie, kein CD nötig (Commit 9de0d55)
+- [ ] **XP:** dasselbe mit `flexbox-music.cmd`
 
 ## Automatisch geprüft (kein Playtest nötig)
 
