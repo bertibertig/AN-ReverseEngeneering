@@ -53,8 +53,10 @@ struct membership { /* ip_mreq */
 #define SIO_UDP_CONNRESET 0x9800000c
 #endif
 
-/* The two builds have different object types and cannot play together. */
-#define PROTOCOL ((uint8_t)((g_players_patched ? 3 : 2) + (g_build == BUILD_GOLD ? 64 : 0)))
+/* GOG, Gold 3.03 and Flexbox do not see each other's games: their object
+ * types differ (Gold) or have not been compared (Flexbox v3.0 vs 3.03). */
+#define PROTOCOL ((uint8_t)((g_players_patched ? 3 : 2) + (g_build == BUILD_GOLD ? 64 : 0) + \
+                            (g_build == BUILD_FLEXBOX ? 128 : 0)))
 
 #define I32(address) (*(volatile int32_t *)AT(address))
 #define U8(address) (*(volatile uint8_t *)AT(address))

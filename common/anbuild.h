@@ -1,7 +1,8 @@
 /*
- * The two supported executables: the GOG AN.exe and the Gold Edition's
- * dvge.exe 3.03 (DvGeUpd303.exe). The sources use the GOG addresses; AT()
- * gives the address in the running program.
+ * The supported executables: the GOG AN.exe, the Gold Edition's dvge.exe 3.03
+ * (DvGeUpd303.exe) and the dvge.exe of the Gold Edition's Flexbox release
+ * (March 2001). The sources use the GOG addresses; AT() gives the address in
+ * the running program.
  */
 #ifndef ANBUILD_H
 #define ANBUILD_H
@@ -9,7 +10,7 @@
 #include <windows.h>
 #include <stdint.h>
 
-enum { BUILD_UNKNOWN, BUILD_GOG, BUILD_GOLD };
+enum { BUILD_UNKNOWN, BUILD_GOG, BUILD_GOLD, BUILD_FLEXBOX };
 
 static int g_build;
 
@@ -23,6 +24,8 @@ static void an_detect_build(void) {
             g_build = BUILD_GOG;
         } else if (nt->FileHeader.TimeDateStamp == 0x388ee965) {
             g_build = BUILD_GOLD;
+        } else if (nt->FileHeader.TimeDateStamp == 0x3aae5706) {
+            g_build = BUILD_FLEXBOX;
         }
     }
 }
@@ -31,25 +34,37 @@ static const uint32_t g_gold_addresses[][2] = {
 #include "addresses.h"
 };
 
-/* The table is sorted. An address that is missing is a bug of this DLL. */
-static uintptr_t an_at(uint32_t address) {
-    int low = 0, high = (int)(sizeof(g_gold_addresses) / sizeof(g_gold_addresses[0])) - 1;
-    if (g_build != BUILD_GOLD) {
-        return address;
-    }
+static const uint32_t g_flexbox_addresses[][2] = {
+#include "addresses_flexbox.h"
+};
+
+/* The tables are sorted. An address that is missing is a bug of this DLL. */
+static uintptr_t an_find(const uint32_t (*table)[2], int count, uint32_t address) {
+    int low = 0, high = count - 1;
     while (low <= high) {
         int middle = (low + high) / 2;
-        if (g_gold_addresses[middle][0] == address) {
-            return g_gold_addresses[middle][1];
+        if (table[middle][0] == address) {
+            return table[middle][1];
         }
-        if (g_gold_addresses[middle][0] < address) {
+        if (table[middle][0] < address) {
             low = middle + 1;
         } else {
             high = middle - 1;
         }
     }
-    OutputDebugStringA("no Gold address");
+    OutputDebugStringA("no address for this build");
     return 0;
+}
+
+static uintptr_t an_at(uint32_t address) {
+    if (g_build == BUILD_GOLD) {
+        return an_find(g_gold_addresses, (int)(sizeof(g_gold_addresses) / sizeof(g_gold_addresses[0])), address);
+    }
+    if (g_build == BUILD_FLEXBOX) {
+        return an_find(g_flexbox_addresses, (int)(sizeof(g_flexbox_addresses) / sizeof(g_flexbox_addresses[0])),
+                       address);
+    }
+    return address;
 }
 
 #define AT(address) an_at(address)

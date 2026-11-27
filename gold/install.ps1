@@ -5,8 +5,9 @@
 #   install.cmd -Uninstall                       remove (savegames are copied first)
 #
 # No CD is needed: this is the Flexbox release (2001), which has no copy
-# protection, with the music of the Gold CD as OGG files (winmm.dll next to
-# dvge.exe plays them instead of the CD).
+# protection, with the music of the Gold CD as OGG files. The shortcuts start
+# dvge-patched.exe (widescreen, UI scale and zoom, TCP multiplayer, music);
+# the unchanged dvge.exe plays the music through winmm.dll.
 param(
     [string]$Target = "C:\Spiele\Die Voelker Gold",
     [switch]$Uninstall,
@@ -98,9 +99,12 @@ $encoding = [Text.Encoding]::Default
 [IO.File]::WriteAllText($ini, $text, $encoding)
 if (Test-Path -LiteralPath $virtualIni) { [IO.File]::WriteAllText($virtualIni, $text, $encoding) }
 
+$exe = Join-Path $Target "bin\dvge-patched.exe"
+if (-not (Test-Path $exe)) { $exe = Join-Path $Target "bin\dvge.exe" }
 foreach ($file in $links) {
     $link = $shell.CreateShortcut($file)
-    $link.TargetPath = Join-Path $Target "bin\dvge.exe"
+    $link.TargetPath = $exe
+    $link.IconLocation = Join-Path $Target "bin\dvge.exe"
     $link.WorkingDirectory = Join-Path $Target "bin"
     $link.Description = "Die Voelker - Gold Edition"
     $link.Save()
@@ -108,5 +112,6 @@ foreach ($file in $links) {
 # Savegames are written into the game folder: let normal users write there.
 & icacls $Target /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
 
-Write-Host "Done. Start with the desktop shortcut 'Die Voelker Gold' or $Target\bin\dvge.exe"
+Write-Host "Done. Start with the desktop shortcut 'Die Voelker Gold' or $exe"
+Write-Host "Windows asks about the firewall on the first multiplayer game; allow it for LAN games."
 Done 0

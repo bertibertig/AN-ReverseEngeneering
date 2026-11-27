@@ -255,8 +255,11 @@ maps them (Wine maps the whole page anyway, which hid this until now).
 
 ## Patch scripts
 
-Both patch an installed game in place (GOG, or Gold Edition with the update
-3.03), leave the original files alone and can undo everything.
+Both patch an installed game in place (GOG, Gold Edition with the update
+3.03, or the Flexbox release of the Gold Edition), leave the original files
+alone and can undo everything. They detect the edition from the executable
+(SHA-256); `-Edition Auto|GOG|Gold|Flexbox` / `/edition:gog|gold|flexbox` /
+`--edition auto|gog|gold|flexbox` accepts only that one.
 
 - Windows: `windows\patch.ps1` (PowerShell 5.1 or 7, no Python). Run
   `patch.cmd`, or `powershell -ExecutionPolicy Bypass -File patch.ps1
@@ -266,7 +269,7 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
   `patch-xp.cmd /gamedir:"C:\Spiele\Alien Nations"`. It runs on the
   Windows Script Host that XP ships with (`patch-xp.js`, JScript 5.6 with
   ADODB.Stream and MSXML) and does the same as `patch.ps1`; options:
-  `/edition:gog|gold /update:FILE /cue:FILE /dlldir:DIR /nomusic /noview
+  `/edition:gog|gold|flexbox /update:FILE /cue:FILE /dlldir:DIR /nomusic /noview
   /nonet /shortcut /uninstall`. With the original Gold CD in the drive,
   `/nomusic` lets the game play the CD's audio tracks itself.
 - Gold music from a CD image: drag the `.cue` (or CloneCD `.ccd`) onto
@@ -294,9 +297,12 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
 
 The Flexbox release of the Gold Edition (JoWooD CD, 2003) has no copy
 protection. `tools/make_gold_package.sh` builds an install package from your
-own images: the Flexbox game files (add-on included, `dvge.exe` unchanged),
-the videos on the hard disk, and the music of the Gold CD as OGG, played by
-`winmm.dll` (the oggmm proxy built as winmm.dll, `tools/build_winmm.sh`).
+own images: the Flexbox game files (add-on included), the videos on the hard
+disk, the music of the Gold CD as OGG, and `dvge-patched.exe` with this
+project's patches (widescreen, UI scale and zoom, TCP multiplayer, music
+through `oggmm.dll`). The unchanged `dvge.exe` stays and plays the music
+through `winmm.dll` (the oggmm proxy built as winmm.dll,
+`tools/build_winmm.sh`).
 
 ```sh
 sh tools/make_gold_package.sh --flexbox FLEXBOX/CD01.cue --music GOLD/CD01.cue \
@@ -307,8 +313,8 @@ The result, `dist/die-voelker-gold` (plus `.tar.gz` and `.zip`), contains game
 files: keep it for yourself. Inside, `install.sh` (Linux: Proton or Wine,
 menu entry, launcher `die-voelker-gold`) and `install.cmd` (Windows 7-11,
 asks for administrator rights for `%WINDIR%\DieVölkerGold.ini`) install it;
-`README.txt` describes both. The widescreen and other patches do not cover
-this executable yet. See `notes/gold.md`.
+`README.txt` describes both. Shortcuts and launcher start `dvge-patched.exe`;
+`die-voelker-gold --original` the unchanged one. See `notes/gold.md`.
 
 The release packages carry what this needs, without game files: the Linux
 package has `tools/make_gold_package.sh`, `gold/` and a prebuilt
@@ -316,7 +322,9 @@ package has `tools/make_gold_package.sh`, `gold/` and a prebuilt
 and drag the `.cue` of the Gold CD image onto `flexbox-music.cmd` (Windows
 package): it copies the music to `bin\music\TrackNN.wav` with `anrip.exe` and
 `winmm.dll` next to `dvge.exe`. It finds the game through
-`DieVölkerGold.ini` and accepts only the Flexbox `dvge.exe`.
+`DieVölkerGold.ini` and accepts only the Flexbox `dvge.exe`. For the patches
+as well, run `patch.cmd` (or `patch-xp.cmd`) on the Flexbox installation, then
+drag the `.cue` onto `rip-music.cmd`.
 
 ## CI and releases
 

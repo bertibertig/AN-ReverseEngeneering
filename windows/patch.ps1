@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Patches Alien Nations / Die Voelker (GOG) or Die Voelker Gold Edition 3.03 on Windows.
+Patches Alien Nations / Die Voelker (GOG) or Die Voelker Gold Edition (update 3.03,
+or the Flexbox release) on Windows.
 
 .DESCRIPTION
 Writes a patched copy of the executable and the proxy DLLs into the game's
@@ -12,11 +13,14 @@ creates can be removed again with -Uninstall.
   powershell -ExecutionPolicy Bypass -File patch.ps1 -GameDir "C:\DieVoelkerGold" -Update D:\DvGeUpd303.exe -Cue D:\CD01.cue
 
 .PARAMETER GameDir
-Installed game folder (the one with Bin and Data). The GOG version is found
-through the registry when omitted.
+Installed game folder (the one with Bin and Data). When omitted, the GOG
+version is found through the registry, the Gold Edition through
+%WINDIR%\DieVoelkerGold.ini (with o-umlaut).
 
 .PARAMETER Edition
-Auto (default), GOG or Gold.
+Auto (default): finds out which version is installed (by SHA-256 of the
+executable). GOG, Gold (update 3.03) or Flexbox (the Gold Edition's Flexbox
+release of JoWooD, dvge.exe of March 2001, needs no CD) accept only that one.
 
 .PARAMETER Update
 Gold: the official update DvGeUpd303.exe (or an installed dvge.exe 3.03). The
@@ -48,7 +52,7 @@ Remove the files of an earlier run (settings and savegames stay).
 [CmdletBinding()]
 param(
     [string]$GameDir,
-    [ValidateSet('Auto', 'GOG', 'Gold')][string]$Edition = 'Auto',
+    [ValidateSet('Auto', 'GOG', 'Gold', 'Flexbox')][string]$Edition = 'Auto',
     [string]$Update,
     [string]$Cue,
     [string]$DllDir,
@@ -90,6 +94,30 @@ function Find-GogGame {
         } catch { }
     }
     return $null
+}
+
+# Gold Edition (3.03 or Flexbox): its installer writes the game folder into
+# %WINDIR%\DieVoelkerGold.ini (o-umlaut) as HDDSearchPath.
+function Find-GoldGame {
+    $ini = Join-Path $env:WINDIR ('DieV' + [char]0xF6 + 'lkerGold.ini')
+    if (-not (Test-Path -LiteralPath $ini)) { return $null }
+    foreach ($line in [IO.File]::ReadAllLines($ini, [Text.Encoding]::Default)) {
+        if ($line -match '^\s*HDDSearchPath\s*=\s*(.+?)\s*$') {
+            $path = $Matches[1].TrimEnd('\')
+            if (Test-Path -LiteralPath $path) { return $path }
+        }
+    }
+    return $null
+}
+
+# Which -Edition accepts a build of edits.json.
+function Test-Edition($build) {
+    switch ($Edition) {
+        'GOG' { return $build.name -eq 'GOG' }
+        'Gold' { return $build.name -eq 'Gold Edition 3.03' }
+        'Flexbox' { return $build.name -eq 'Gold Edition Flexbox' }
+        default { return $true }
+    }
 }
 
 # Copy of the executable with the edits of the chosen features.
@@ -178,7 +206,8 @@ function Build-Dlls([string]$target) {
 }
 
 # ---- game folder ----
-if (-not $GameDir) { $GameDir = Find-GogGame }
+if (-not $GameDir -and $Edition -ne 'Gold' -and $Edition -ne 'Flexbox') { $GameDir = Find-GogGame }
+if (-not $GameDir -and $Edition -ne 'GOG') { $GameDir = Find-GoldGame }
 if (-not $GameDir) { Stop-Patch 'Game folder not found; pass it with -GameDir "C:\...".' }
 if (-not (Test-Path -LiteralPath $GameDir)) { Stop-Patch "Folder not found: $GameDir" }
 $GameDir = (Resolve-Path -LiteralPath $GameDir).ProviderPath
@@ -203,7 +232,7 @@ $edits = [IO.File]::ReadAllText($editsFile) | ConvertFrom-Json
 
 $candidates = @()
 if ($Update) { $candidates += $Update }
-if ($Edition -ne 'Gold' -and -not $Update) { $candidates += Join-Path $bin 'AN.exe' }
+if ($Edition -eq 'Auto' -or $Edition -eq 'GOG') { if (-not $Update) { $candidates += Join-Path $bin 'AN.exe' } }
 if ($Edition -ne 'GOG') {
     $candidates += (Join-Path $bin 'dvge.exe'), (Join-Path $GameDir 'DvGeUpd303.exe'), (Join-Path $here 'DvGeUpd303.exe')
 }
@@ -223,7 +252,7 @@ foreach ($path in $candidates) {
     }
     foreach ($try in $tries) {
         $hash = Get-Sha256 $try
-        $match = @($edits.builds | Where-Object { $_.sha256 -eq $hash })
+        $match = @($edits.builds | Where-Object { $_.sha256 -eq $hash -and (Test-Edition $_) })
         if ($match.Count) { $original = $try; $build = $match[0]; break }
     }
     if ($build) { Write-Host "Found $($build.name): $path"; break }
@@ -232,7 +261,9 @@ foreach ($path in $candidates) {
 if (-not $build) {
     $text = "No supported executable found."
     if ($seen) { $text += "`n  Not supported: " + ($seen -join "`n  Not supported: ") }
-    $text += "`n  Supported: the GOG AN.exe and dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with -Update)."
+    $text += "`n  Supported: the GOG AN.exe, dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with -Update)"
+    $text += "`n  and the dvge.exe of the Gold Edition's Flexbox release (March 2001)."
+    if ($Edition -ne 'Auto') { $text += "`n  -Edition $Edition accepts only that version; leave it out to detect it." }
     Stop-Patch $text
 }
 
@@ -294,6 +325,9 @@ if ($Shortcut) {
     Write-Host 'Created a desktop shortcut.'
 }
 Write-Host "Done. Start $exe. Windows asks about the firewall on the first multiplayer game; allow it for LAN games."
-if ($build.name -like 'Gold*') {
+if ($build.name -eq 'Gold Edition 3.03') {
     Write-Host 'Gold 3.03 checks for its original CD when a game starts (this patch does not change that).' -ForegroundColor Yellow
+}
+if ($build.name -eq 'Gold Edition Flexbox') {
+    Write-Host 'Flexbox release: no CD needed. For the music, pass -Cue with the image of the original Gold CD.'
 }

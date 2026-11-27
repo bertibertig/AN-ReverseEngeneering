@@ -1,5 +1,5 @@
-// Patches Alien Nations / Die Voelker (GOG) or Die Voelker Gold Edition 3.03
-// on Windows XP (and every later Windows). Runs on the Windows Script Host
+// Patches Alien Nations / Die Voelker (GOG) or Die Voelker Gold Edition
+// (update 3.03, or the Flexbox release) on Windows XP (and every later Windows). Runs on the Windows Script Host
 // that XP ships with (JScript 5.6, ADODB.Stream, MSXML), so it needs neither
 // PowerShell nor Python. Same result as patch.ps1: a patched copy of the
 // executable plus the proxy DLLs in the game's Bin folder; no original file
@@ -11,8 +11,12 @@
 //
 // Options (cscript style, /name or /name:value):
 //   /gamedir:DIR   installed game (the folder with Bin and Data); the GOG
-//                  version is found through the registry when omitted
-//   /edition:X     auto (default), gog or gold
+//                  version is found through the registry when omitted, the
+//                  Gold Edition through %WINDIR%\DieVoelkerGold.ini
+//   /edition:X     auto (default: finds out which version is installed, by
+//                  SHA-256), gog, gold (update 3.03), flexbox (the Gold
+//                  Edition's Flexbox release, dvge.exe of March 2001, needs no
+//                  CD) or anygold (gold or flexbox; rip-music.cmd)
 //   /update:FILE   Gold: DvGeUpd303.exe (or an installed dvge.exe 3.03)
 //   /cue:FILE      Gold: CUE sheet (or CloneCD .ccd) of a CD image; its audio
 //                  tracks are copied to Bin\music (with anrip.exe next to this
@@ -316,6 +320,24 @@ function exportCdMusic(cuePath, folder) {
     }
 }
 
+// /edition values and the builds of edits.json each accepts.
+var EDITIONS = {
+    auto: [],
+    gog: ["GOG"],
+    gold: ["Gold Edition 3.03"],
+    flexbox: ["Gold Edition Flexbox"],
+    anygold: ["Gold Edition 3.03", "Gold Edition Flexbox"]
+};
+
+function editionAccepts(edition, name) {
+    var names = EDITIONS[edition];
+    if (names.length === 0) { return true; }
+    for (var i = 0; i < names.length; i++) {
+        if (names[i] === name) { return true; }
+    }
+    return false;
+}
+
 // Gold names its folder in %WINDIR%\DieVoelkerGold.ini, spelled with an
 // o-umlaut (HDDSearchPath).
 function findGoldGame() {
@@ -403,7 +425,7 @@ function main() {
     }
 
     var edition = (named("edition") || "auto").toLowerCase();
-    if (edition !== "auto" && edition !== "gog" && edition !== "gold") { fail("/edition must be auto, gog or gold."); }
+    if (!EDITIONS[edition]) { fail("/edition must be auto, gog, gold, flexbox or anygold."); }
     var cue = named("cue");
     if (cue !== null && !cue) { fail("/cue needs a file: /cue:\"D:\\CD01.cue\"."); }
     if (flag("musiconly") && (!cue || flag("nomusic"))) { fail("/musiconly needs /cue and no /nomusic."); }
@@ -411,7 +433,7 @@ function main() {
     // ---- game folder ----
     var gameDir = named("gamedir");
     if (!gameDir) {
-        if (edition === "gold") { gameDir = findGoldGame(); }
+        if (edition !== "auto" && edition !== "gog") { gameDir = findGoldGame(); }
         else if (edition === "gog") { gameDir = findGogGame(); }
         else { gameDir = findGogGame() || findGoldGame(); }
     }
@@ -458,7 +480,7 @@ function main() {
     var update = named("update");
     var candidates = [];
     if (update) { candidates.push(update); }
-    if (edition !== "gold" && !update) { candidates.push(fso.BuildPath(bin, "AN.exe")); }
+    if ((edition === "auto" || edition === "gog") && !update) { candidates.push(fso.BuildPath(bin, "AN.exe")); }
     if (edition !== "gog") {
         candidates.push(fso.BuildPath(bin, "dvge.exe"), fso.BuildPath(gameDir, "DvGeUpd303.exe"),
             fso.BuildPath(here, "DvGeUpd303.exe"));
@@ -470,7 +492,9 @@ function main() {
         path = fso.GetAbsolutePathName(path);
         say("Checking " + path + " (this can take a minute on an old PC)...");
         var result = identify(edits, path, fileSize, readHex, null);
-        if (result.build) {
+        if (result.build && !editionAccepts(edition, result.build.name)) {
+            seen.push(path + " (" + result.build.name + ", not /edition:" + edition + ")");
+        } else if (result.build) {
             found = result;
             say("Found " + result.build.name + ": " + path);
         } else {
@@ -480,7 +504,8 @@ function main() {
     if (!found) {
         var text = "No supported executable found.";
         for (i = 0; i < seen.length; i++) { text += "\n  Not supported: " + seen[i]; }
-        text += "\n  Supported: the GOG AN.exe and dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with /update).";
+        text += "\n  Supported: the GOG AN.exe, dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with /update)";
+        text += "\n  and the dvge.exe of the Gold Edition's Flexbox release (March 2001).";
         if (ripped) { text += "\n  The music is already in " + music + "."; }
         fail(text);
     }
@@ -554,8 +579,11 @@ function main() {
     if (!flag("nonet")) {
         say("The Windows Firewall (XP SP2 and later) asks on the first multiplayer game; allow it for LAN games.");
     }
-    if (build.name.indexOf("Gold") === 0) {
+    if (build.name === "Gold Edition 3.03") {
         say("Gold 3.03 checks for its original CD when a game starts (this patch does not change that).");
+    }
+    if (build.name === "Gold Edition Flexbox") {
+        say("Flexbox release: no CD needed.");
     }
 }
 

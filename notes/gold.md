@@ -4,7 +4,7 @@
 |---|---|---|
 | `DvGeUpd303.exe` → dvge.exe 3.03 | Jan 2000, timestamp 388ee965 | plain, supported |
 | `DVGE.EXE` on the Gold CD (Nov 2000) | timestamp 39ef2831 | SecuROM sections, **not** supported, not touched |
-| `dvge.exe` of the Flexbox release (JoWooD 2003 CD, `setup.msi`) | Mar 2001, 798720 bytes, sha256 101651ec… | plain, **no CD check**; runs unchanged (not patched yet) |
+| `dvge.exe` of the Flexbox release (JoWooD 2003 CD, `setup.msi`) | Mar 2001, 798720 bytes, sha256 101651ec… | plain, **no CD check**; supported (`common/addresses_flexbox.h`) |
 
 The updater contains dvge.exe uncompressed (offset 0x9044, 794624 bytes); the
 patchers take `DvGeUpd303.exe` as source and cut it out. It refuses to
@@ -65,5 +65,18 @@ Under plain Wine the first start must wait for `wineserver -w` after
 display driver, DirectDraw creates no surface and the game crashes at
 0x00495437 (NULL surface).
 
-Not done: the widescreen/view/net patches for this EXE (address map
-GOG → Flexbox with `tools/make_addresses.py`, like for 3.03).
+### Patches for the Flexbox EXE
+
+`tools/make_addresses.py --flexbox` maps the GOG addresses to this EXE
+(`common/addresses_flexbox.h`, 69 entries; one by hand: 0x483E80 →
+0x48F142). `common/anbuild.h` tells the builds apart by the PE timestamp
+(0x3aae5706 = `BUILD_FLEXBOX`). Code cave 0x4B19A0 (padding after `.text`).
+The network protocol number gets +128 for Flexbox, so it meets neither
+3.03 nor GOG. `common/edits.json` has the build; the patch scripts pick it by
+SHA-256 and take an edition switch. The package build writes
+`dvge-patched.exe` (`--view --net --audio`) and `dvge-patched-debug.exe`.
+
+Tested (2026-11-27, Wine 11.22 and GE-Proton 11-12, Xvfb, silent): selftest
+for all three builds; the package with `dvge-patched.exe` at 800x600 and
+1920x1080 (`savegames\dv.cfg`): menu (scaled), add-on mission with the wide
+view, music Track02/Track03 from OGG through `oggmm.dll`.

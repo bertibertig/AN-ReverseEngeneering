@@ -1,6 +1,6 @@
 #!/bin/sh
 # Patches an installed Alien Nations / Die Völker (GOG) or Die Völker Gold
-# Edition 3.03 in place, to be played with Proton:
+# Edition (update 3.03, or the Flexbox release) in place, to be played with Proton:
 #
 #   sh linux/patch.sh [options] GAME_DIR
 #   GAME_DIR/play-proton.sh
@@ -16,6 +16,10 @@ Usage: patch.sh [options] GAME_DIR
 GAME_DIR is the installed game (the folder with Bin/ and Data/).
 
 Options:
+  --edition X     auto (default: finds out which version is installed, by
+                  SHA-256), gog, gold (update 3.03) or flexbox (the Gold
+                  Edition's Flexbox release, dvge.exe of March 2001, needs no
+                  CD); anything else than auto accepts only that version.
   --update FILE   Gold: the official update DvGeUpd303.exe (or dvge.exe 3.03).
                   The executable on the Gold CD is copy-protected and cannot
                   be patched.
@@ -35,16 +39,17 @@ say() { printf '%s\n' "$*"; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
-update=""; cue=""; dll_dir=""; proton=""; uninstall=0; game=""
+update=""; cue=""; dll_dir=""; proton=""; uninstall=0; game=""; edition=auto
 while [ $# -gt 0 ]; do
   case "$1" in
-    --update|--cue|--dll-dir|--proton)
+    --update|--cue|--dll-dir|--proton|--edition)
       [ $# -gt 1 ] || die "$1 needs a value"
       case "$1" in
         --update) update="$2" ;;
         --cue) cue="$2" ;;
         --dll-dir) dll_dir="$2" ;;
         --proton) proton="$2" ;;
+        --edition) edition="$2" ;;
       esac
       shift ;;
     --uninstall) uninstall=1 ;;
@@ -55,6 +60,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$game" ] || { usage >&2; die "the game directory is required"; }
+case "$edition" in auto|gog|gold|flexbox) ;; *) die "--edition must be auto, gog, gold or flexbox" ;; esac
 [ -d "$game" ] || die "not a directory: $game"
 game="$(cd "$game" && pwd)"
 
@@ -86,28 +92,37 @@ tools="$(dirname "$patcher")"
 # ---- the executable: first one that the patcher accepts ----
 source=""
 stem=""
+name=""
 for candidate in "$update" "$(entry "$bin" AN.exe)" "$(entry "$bin" dvge.exe)" \
                  "$(entry "$game" DvGeUpd303.exe)" "$here/DvGeUpd303.exe"; do
   [ -n "$candidate" ] && [ -f "$candidate" ] || continue
-  if stem="$(python3 -I - "$candidate" "$tools" <<'EOF'
+  if found_build="$(python3 -I - "$candidate" "$tools" "$edition" <<'EOF'
 import sys
 sys.path.insert(0, sys.argv[2])
 import patch_resolution as pr
+EDITIONS = {"auto": None, "gog": pr.GOG, "gold": pr.GOLD, "flexbox": pr.FLEXBOX}
 data = open(sys.argv[1], "rb").read()
 try:
-    print(pr.identify(pr.embedded_executable(data) or data).executable.rsplit(".", 1)[0])
+    build = pr.identify(pr.embedded_executable(data) or data)
 except pr.PatchError as error:
     print(f"{sys.argv[1]}: not supported", file=sys.stderr)
     sys.exit(1)
+wanted = EDITIONS[sys.argv[3]]
+if wanted is not None and build is not wanted:
+    print(f"{sys.argv[1]}: {build.name}, not --edition {sys.argv[3]}", file=sys.stderr)
+    sys.exit(1)
+print(build.executable.rsplit(".", 1)[0] + "|" + build.name)
 EOF
   )"; then
     source="$candidate"
+    stem="${found_build%%|*}"
+    name="${found_build#*|}"
     break
   fi
   [ "$candidate" != "$update" ] || die "$update is not a supported executable"
 done
-[ -n "$source" ] || die "no supported executable: the GOG AN.exe, or dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with --update)"
-say "Found $source"
+[ -n "$source" ] || die "no supported executable: the GOG AN.exe, dvge.exe 3.03 of the Gold Edition (pass DvGeUpd303.exe with --update), or the dvge.exe of its Flexbox release"
+say "Found $name: $source"
 
 # ---- Proton ----
 launcher="$here/alien-nations"
@@ -204,7 +219,11 @@ EOF
 } >"$game/play-proton.sh"
 chmod 755 "$game/play-proton.sh"
 say "Done. Start with: $game/play-proton.sh"
-if [ "$stem" = dvge ]; then
+if [ "$name" = "Gold Edition Flexbox" ]; then
+  say "Flexbox release: no CD needed. Its videos stay on the CD (GAME/DATA/*.AVI) unless"
+  say "you copy them into the game's data folder."
+fi
+if [ "$name" = "Gold Edition 3.03" ]; then
   say "Gold 3.03 checks for its original CD when a game starts (this patch does not change"
   say "that). Set AN_CD_PATH='D:\\' if the CD is available as a drive of the Proton prefix."
 fi

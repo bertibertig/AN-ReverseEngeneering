@@ -120,12 +120,23 @@ for wav in "$work"/wav/Track*.wav; do
 done
 [ "$count" -gt 0 ] || die "no audio tracks on the Gold CD image"
 
-if [ -f "$repo/dll/winmm.dll" ]; then
-  cp "$repo/dll/winmm.dll" "$bin/winmm.dll"   # release package: prebuilt
-else
-  echo "Building winmm.dll ..."
-  sh "$repo/tools/build_winmm.sh" "$bin/winmm.dll" >/dev/null
-fi
+# The proxy DLLs: prebuilt in a release package (dll/), else built here.
+# winmm.dll gives the unchanged dvge.exe its music; the patched one imports
+# oggmm.dll instead and uses the other DLLs for its features.
+for name in winmm oggmm anvid annet antrace; do
+  if [ -f "$repo/dll/$name.dll" ]; then
+    cp "$repo/dll/$name.dll" "$bin/$name.dll"
+  else
+    echo "Building $name.dll ..."
+    sh "$repo/tools/build_$name.sh" "$bin/$name.dll" >/dev/null
+  fi
+done
+echo "Patching dvge.exe (widescreen, UI scale and zoom, TCP multiplayer, music) ..."
+python3 "$repo/tools/patch_widescreen.py" --view --net --audio \
+  --source "$bin/dvge.exe" --output "$bin/dvge-patched.exe" >/dev/null ||
+  die "cannot patch this dvge.exe (not the Flexbox release?)"
+python3 "$repo/tools/patch_widescreen.py" --view --net --audio --debug \
+  --source "$bin/dvge.exe" --output "$bin/dvge-patched-debug.exe" >/dev/null
 for dll in libogg-0.dll libvorbis-0.dll libvorbisfile-3.dll; do
   cp "$vorbis/$dll" "$bin/$dll"
 done

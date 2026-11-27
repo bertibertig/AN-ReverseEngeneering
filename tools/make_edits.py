@@ -5,7 +5,7 @@ windows/patch.ps1 applies them, so that Windows needs no Python. The file
 holds new bytes only (file offset and value); the executables they belong to
 are identified by SHA-256.
 
-    python3 tools/make_edits.py --gold DvGeUpd303.exe
+    python3 tools/make_edits.py --gold DvGeUpd303.exe --flexbox FLEXBOX/bin/dvge.exe
 """
 
 from __future__ import annotations
@@ -71,9 +71,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gog", type=Path, default=ROOT / pr.DEFAULT_SOURCE)
     parser.add_argument("--gold", type=Path, required=True, help="DvGeUpd303.exe or dvge.exe 3.03")
+    parser.add_argument("--flexbox", type=Path, required=True, help="dvge.exe of the Flexbox release")
     parser.add_argument("--output", type=Path, default=ROOT / "common/edits.json")
     args = parser.parse_args()
-    args.output.write_text(document([args.gog, args.gold]))
+    args.output.write_text(document([args.gog, args.gold, args.flexbox]))
     print(f"Wrote {args.output}")
 
 

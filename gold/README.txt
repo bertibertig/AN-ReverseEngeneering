@@ -12,8 +12,13 @@ What it is
   winmm.dll next to dvge.exe plays them when the game asks for CD audio, so
   the music comes from the hard disk, loops and follows the in-game music
   volume. The intro and outro videos are on the hard disk as well.
-- No widescreen or other patches: those exist for the GOG version and the
-  Gold update 3.03, not (yet) for this executable.
+- dvge-patched.exe, which the shortcuts and the launcher start: the
+  enhancements of this project for the Flexbox executable - resolutions up
+  to 3840x2160 with the larger view, UI scale and closer map zoom (Ctrl +
+  mouse wheel / mouse wheel), LAN multiplayer over TCP instead of DirectPlay,
+  and the music from bin\music. dvge-patched-debug.exe writes logs for bug
+  reports. The unchanged dvge.exe stays and still works (music through
+  winmm.dll).
 
 Windows (7 to 11)
 - Double-click install.cmd and allow administrator rights (the game reads
@@ -27,9 +32,10 @@ Linux (Proton or Wine)
 - sh install.sh
 - Start: die-voelker-gold, or "Die Voelker Gold Edition" in the menu.
   Uses the newest GE-Proton (else Valve's Proton, through umu-run if
-  installed), otherwise Wine. Options: --wine, --debug (music log in
-  game/bin/AN-oggmm.log), --winecfg; DVG_DESKTOP=1024x768 for a virtual
-  desktop if the 800x600 mode switch misbehaves.
+  installed), otherwise Wine. Options: --wine, --debug (diagnostic build,
+  logs in game/bin/AN-*.log), --original (unchanged dvge.exe), --winecfg;
+  DVG_DESKTOP=1024x768 for a virtual desktop if the 800x600 mode switch
+  misbehaves.
 - Remove: sh install.sh --uninstall (savegames are copied first), or --purge.
 
 Savegames are in the game folder (savegames\). Running install again updates

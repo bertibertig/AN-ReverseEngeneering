@@ -1,6 +1,6 @@
 // Checks the logic of windows/patch-xp.js in Node (the Windows parts need
 // WSH and are run by tools/test_patch_xp.sh under Wine):
-//   node tools/test_patch_xp.js [AN.exe] [DvGeUpd303.exe]
+//   node tools/test_patch_xp.js [AN.exe] [DvGeUpd303.exe] [Flexbox dvge.exe]
 // SHA-256 against known vectors and Node's crypto, CUE parsing, the WAV
 // header, and - for every executable given - identification and all
 // feature combinations against an independent byte-wise application of
@@ -69,6 +69,19 @@ for (let mask = 0; mask < 16; mask++) {
     ["audio", "view", "net", "debug"].forEach((f, i) => { if (mask & (1 << i)) features.push(f); });
     combos.push(features);
 }
+
+// /edition: which builds each value accepts.
+const editionCases = [
+    ["auto", "GOG", true], ["auto", "Gold Edition Flexbox", true],
+    ["gog", "GOG", true], ["gog", "Gold Edition 3.03", false],
+    ["gold", "Gold Edition 3.03", true], ["gold", "Gold Edition Flexbox", false],
+    ["flexbox", "Gold Edition Flexbox", true], ["flexbox", "Gold Edition 3.03", false], ["flexbox", "GOG", false],
+    ["anygold", "Gold Edition 3.03", true], ["anygold", "Gold Edition Flexbox", true], ["anygold", "GOG", false],
+];
+for (const [edition, name, expected] of editionCases) {
+    check(context.editionAccepts(edition, name) === expected, `/edition:${edition} ${expected ? "accepts" : "refuses"} ${name}`);
+}
+check(edits.builds.some((b) => b.name === "Gold Edition Flexbox"), "edits.json has the Flexbox build");
 
 for (const file of process.argv.slice(2)) {
     if (!fs.existsSync(file)) { check(false, "exists: " + file); continue; }

@@ -1,5 +1,5 @@
 @echo off
-rem Gold Edition: copies the music from a CD image (CUE or CloneCD .ccd) to
+rem Gold Edition (update 3.03 or Flexbox release): copies the music from a CD image (CUE or CloneCD .ccd) to
 rem Bin\music and makes the patched game play it; patches only when no
 rem patched game with music is there yet. Windows XP and later.
 rem
@@ -18,7 +18,7 @@ if [%1]==[] goto run
 set ARGS=%ARGS% %1
 goto collect
 :run
-cscript //nologo "%~dp0patch-xp.js" /edition:gold /musiconly "/cue:%SHEET%" %ARGS%
+cscript //nologo "%~dp0patch-xp.js" /edition:anygold /musiconly "/cue:%SHEET%" %ARGS%
 goto done
 :usage
 echo Usage: rip-music.cmd IMAGE.cue [/gamedir:"C:\..."] [/update:DvGeUpd303.exe]

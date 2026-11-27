@@ -49,6 +49,8 @@ INITIAL_LABEL_DONE_VA = 0x0042B66F
 
 EXPECTED_SITE = bytes.fromhex("a1 a4 f3 4a 00")
 GOLD_SHA256 = "ad6ca88a10ffde9bb0f8d8d8b816ed77d7a613691eeb0b30ba7117fb98786256"
+# dvge.exe of the Flexbox release (JoWooD 2003 CD, March 2001 build): no CD check.
+FLEXBOX_SHA256 = "101651ec1a01b0074e20ebed2e7e318a97d1c245fd94d5135098b58990895252"
 UPDATER_OFFSET = 0x9044  # of dvge.exe inside DvGeUpd303.exe
 UPDATER_SIZE = 794624
 # Globals whose addresses appear inside patched instructions.
@@ -83,8 +85,8 @@ class Build:
         return data
 
 
-def gold_addresses() -> dict[int, int]:
-    header = Path(__file__).resolve().parent.parent / "common/addresses.h"
+def gold_addresses(name: str = "addresses.h") -> dict[int, int]:
+    header = Path(__file__).resolve().parent.parent / "common" / name
     pairs = re.findall(r"\{ (0x[0-9a-f]+), (0x[0-9a-f]+) \}", header.read_text())
     return {int(a, 16): int(b, 16) for a, b in pairs}
 
@@ -524,7 +526,8 @@ CHANGED_FLAG_PATCH = bytes.fromhex("b1 01 90")
 
 GOG = Build("GOG", "AN.exe", ORIGINAL_SHA256, CAVE_VA, None)
 GOLD = Build("Gold Edition 3.03", "dvge.exe", GOLD_SHA256, 0x004B1160, gold_addresses())
-BUILDS = (GOG, GOLD)
+FLEXBOX = Build("Gold Edition Flexbox", "dvge.exe", FLEXBOX_SHA256, 0x004B19A0, gold_addresses("addresses_flexbox.h"))
+BUILDS = (GOG, GOLD, FLEXBOX)
 
 
 def resolution_edits(
