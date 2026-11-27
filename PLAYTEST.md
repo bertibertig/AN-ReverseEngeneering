@@ -271,6 +271,13 @@ Lokales Paket `dist/die-voelker-gold` (nicht im Git): Flexbox-`dvge.exe` (März 
 - [ ] **Win 10/11:** Flexbox normal von CD installieren, Gold-`.cue` auf `flexbox-music.cmd` ziehen: Musik (WAV) im Menü und in der Partie, kein CD nötig (Commit 9de0d55)
 - [ ] **XP:** dasselbe mit `flexbox-music.cmd`
 
+## Release v1.3 (Tag v1.3, Pakete aus GitHub Actions)
+
+- [ ] **Win 10/11:** `alien-nations-patch-v1.3-windows.zip`: `patch.cmd` auf die GOG-Version wie bisher; `flexbox-music.cmd` auf eine Flexbox-Installation (Musik ohne CD)
+- [ ] **XP:** `alien-nations-patch-v1.3-windows-xp.zip`: `patch-xp.cmd` auf die GOG-Version; `flexbox-music.cmd` auf eine Flexbox-Installation; `winmm.dll` lädt unter XP
+- [ ] **Linux:** `alien-nations-patch-v1.3-linux.tar.gz`: `tools/make_gold_package.sh` baut das Gold-Paket ohne Repository, `install.sh` und Start mit Musik
+- [ ] `VERSION` in allen drei Paketen zeigt `v1.3`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
