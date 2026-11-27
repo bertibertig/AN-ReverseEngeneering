@@ -4,7 +4,7 @@ Was beim Anspielen der gepatchten `AN.exe` geprüft werden soll. Jede Änderung
 an Patches oder Proxy-DLLs bekommt hier einen prüfbaren Punkt mit Commit-Hash.
 Abhaken (`[x]`) erst nach einem Test im echten Spiel, mit Plattform und Datum.
 
-Plattformen: **Win** = Windows 10/11, **Wine** = Wine unter Linux,
+Plattformen: **Win** = Windows 10/11, **XP** = Windows XP (SP2/SP3), **Wine** = Wine unter Linux,
 **Proton** = Steam/Proton (Spiel als Nicht-Steam-Spiel).
 
 ## Vorbereitung
@@ -224,6 +224,17 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] `alien-nations-patch-v1.0-linux.tar.gz`: `sh patch.sh SPIELORDNER`, Start über Proton
 - [ ] `VERSION` im Paket zeigt `v1.0`
 
+## Windows XP (`windows/patch-xp.cmd`, noch nicht committet)
+
+- [ ] **XP:** `patch-xp.cmd` (Doppelklick) findet die GOG-Version über die Registry, schreibt `AN-patched.exe`, `AN-patched-debug.exe` und die vier DLLs
+- [ ] **XP:** `patch-xp.cmd /gamedir:"C:\…"` mit Leerzeichen/Umlauten im Pfad; Prüfung dauert auf alter Hardware unter einer Minute
+- [ ] **XP:** `AN-patched.exe` startet; die DLLs laden (keine Meldung über fehlende `api-ms-win-crt-*.dll`), Widescreen-Auflösungen, Zoom/UI-Größe, OGG-Musik
+- [ ] **XP, CPU ohne SSE2** (Pentium III / Athlon XP): Spiel mit allen DLLs startet ohne „illegal instruction“
+- [ ] **XP:** Mehrspieler über LAN gegen Windows 10/11 bzw. Proton; XP-Firewall fragt beim ersten Mal
+- [ ] **XP, Gold 3.03:** `/update:DvGeUpd303.exe /cue:CD01.cue` erzeugt `dvge-patched.exe` und `Bin\music\TrackNN.wav`; mit Original-CD und `/nomusic` spielt das Spiel die CD-Musik
+- [ ] **XP:** `/shortcut` legt die Desktop-Verknüpfung an, `/uninstall` entfernt alle erzeugten Dateien
+- [ ] **Win 10/11:** die neuen DLLs (ohne C-Runtime, ohne SSE2) laufen auch dort wie vorher
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
@@ -233,4 +244,5 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
 - `sh tools/test_anhook.sh --game`: anhook.dll im laufenden Spiel bis zum Hauptmenü (Xvfb, Null-Sink), Verify-Modus ohne Abweichung
 - `sh tools/test_proton.sh`: Proton bis zur ersten Tutorial-Mission (Xvfb, Null-Sink), kein Absturz, Musik per Kreuzkorrelation erkannt (Menü Track02, Mission Track03)
+- `node tools/test_patch_xp.js AN.exe`: SHA-256, CUE, WAV-Kopf, Updater-Ausschnitt und alle 16 Feature-Kombinationen des XP-Skripts gegen `edits.json`
 - `tools/selftest.py` prüft zusätzlich, dass der Code hinter jedem Cave-Rücksprung unverändert ist (Commit 0174810)

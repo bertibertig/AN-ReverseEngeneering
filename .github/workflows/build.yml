@@ -49,6 +49,12 @@ jobs:
       - name: Check edits.json
         run: python3 -c 'import json; json.load(open("common/edits.json"))'
 
+      - name: Check the Windows XP script
+        # Logic only (SHA-256, CUE, edits); the game files stay local.
+        run: |
+          node --check windows/patch-xp.js
+          node tools/test_patch_xp.js
+
       - name: Build packages
         run: |
           export AN_VERSION="$(git describe --tags --always --dirty)"

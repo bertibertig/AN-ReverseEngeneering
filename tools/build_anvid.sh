@@ -9,6 +9,6 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 mkdir -p "$(dirname "$output")"
 
-build_dll "$output" view/anview.def "-O2 -msse2 -fno-builtin" view/anview.c -- kernel32 user32
+build_dll "$output" view/anview.def "-O2 -fno-builtin" view/anview.c -- kernel32 user32
 
 if command -v file >/dev/null 2>&1; then file "$output"; else echo "built $output"; fi

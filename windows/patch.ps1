@@ -161,12 +161,12 @@ function Build-Dlls([string]$target) {
     $repo = Split-Path -Parent $here
     if (-not $gcc -or -not (Test-Path -LiteralPath (Join-Path $repo 'net/annet.c'))) { return $false }
     Write-Host 'Building the DLLs with mingw-w64...'
-    $common = '-shared', '-O2', '-msse2', '-fno-builtin', '-static-libgcc', '-Wno-attributes', '-Wl,--enable-stdcall-fixup'
+    $common = '-shared', '-O2', '-fno-builtin', '-fno-tree-loop-distribute-patterns', '-nostdlib', '-Wl,-e,_DllMain@12', '-Wno-attributes', '-Wl,--enable-stdcall-fixup'
     $jobs = @(
-        @('annet.dll', @('net/annet.c', 'net/annet.def'), @('-lkernel32', '-luser32', '-lws2_32')),
-        @('anvid.dll', @('view/anview.c', 'view/anview.def'), @('-lkernel32', '-luser32')),
-        @('oggmm.dll', @('audio/oggmm.c', 'audio/oggmm.def'), @('-lkernel32', '-luser32', '-lwinmm')),
-        @('antrace.dll', @('debug/antrace.c', 'debug/antrace.def'), @('-lkernel32', '-luser32'))
+        @('annet.dll', @('net/annet.c', 'net/annet.def'), @('-lkernel32', '-luser32', '-lws2_32', '-lgcc')),
+        @('anvid.dll', @('view/anview.c', 'view/anview.def'), @('-lkernel32', '-luser32', '-lgcc')),
+        @('oggmm.dll', @('audio/oggmm.c', 'audio/oggmm.def'), @('-lkernel32', '-luser32', '-lwinmm', '-lgcc')),
+        @('antrace.dll', @('debug/antrace.c', 'debug/antrace.def'), @('-lkernel32', '-luser32', '-lgcc'))
     )
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     foreach ($job in $jobs) {

@@ -3,8 +3,9 @@
 #
 #   clang  clang + lld with the Wine headers and import libraries
 #          (imports only kernel32/user32/winmm; the original setup)
-#   mingw  i686-w64-mingw32-gcc (mingw-w64); needs no Wine at all, links the
-#          Universal C Runtime (part of Windows 10/11 and of Wine/Proton)
+#   mingw  i686-w64-mingw32-gcc (mingw-w64); needs no Wine at all. Linked
+#          without any C runtime (-nostdlib, DllMain as entry point), like
+#          the clang build, so the DLLs also load on Windows XP
 #
 # AN_DLL_TOOLCHAIN=clang|mingw forces one; the default (auto) prefers clang
 # when the Wine headers are installed and falls back to mingw-w64.
@@ -71,11 +72,16 @@ build_dll() {
     # The sources define the winmm/msvfw32 functions they forward, which
     # mingw's headers declare as dllimport; that is intended here.
     # shellcheck disable=SC2086
+    # No C runtime: the Universal CRT (mingw's default on some systems) is
+    # missing on Windows XP, and the sources need none. libgcc only supplies
+    # compiler helpers (64-bit division).
     i686-w64-mingw32-gcc $cflags -shared -O2 \
       -o "$out" $sources "$def" \
       -Wall -Wextra -Wno-unused-parameter -Wno-attributes -Wno-unknown-pragmas \
-      -static-libgcc \
+      -nostdlib -fno-builtin -fno-tree-loop-distribute-patterns -Wl,-e,_DllMain@12 \
       -Wl,--enable-stdcall-fixup \
-      $lib_flags
+      -Wl,--major-os-version,5,--minor-os-version,1 \
+      -Wl,--major-subsystem-version,5,--minor-subsystem-version,1 \
+      $lib_flags -lgcc
   fi
 }

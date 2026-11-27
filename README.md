@@ -220,9 +220,10 @@ sh tools/build_annet.sh            # patches/annet.dll
 
 Copy `AN-patched.exe`, `oggmm.dll`, `anvid.dll` and `annet.dll` into `Alien Nations\Bin` next to the
 GOG files (the original `AN.exe` stays untouched) and start `AN-patched.exe`.
-The DLLs build with clang + Wine headers (imports only kernel32, user32,
-winmm) or with mingw-w64 (`AN_DLL_TOOLCHAIN=mingw`, additionally uses the
-Universal C Runtime that ships with Windows 10/11).
+The DLLs build with clang + Wine headers or with mingw-w64
+(`AN_DLL_TOOLCHAIN=mingw`). Both link no C runtime and import only kernel32,
+user32, winmm and ws2_32, with Windows XP (5.1) in the PE header and without
+SSE2, so the same DLLs work from Windows XP to Windows 11.
 
 ## Self-tests
 
@@ -259,11 +260,22 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
   `patch.cmd`, or `powershell -ExecutionPolicy Bypass -File patch.ps1
   -GameDir "C:\Games\Alien Nations"`. It applies `common/edits.json`
   (`tools/make_edits.py`).
+- Windows XP (and later, without PowerShell): `windows\patch-xp.cmd`, or
+  `patch-xp.cmd /gamedir:"C:\Spiele\Alien Nations"`. It runs on the
+  Windows Script Host that XP ships with (`patch-xp.js`, JScript 5.6 with
+  ADODB.Stream and MSXML) and does the same as `patch.ps1`; options:
+  `/edition:gog|gold /update:FILE /cue:FILE /dlldir:DIR /nomusic /noview
+  /nonet /shortcut /uninstall`. With the original Gold CD in the drive,
+  `/nomusic` lets the game play the CD's audio tracks itself.
+  `node tools/test_patch_xp.js [AN.exe]` checks its logic (Wine lacks
+  `ADODB.Stream.LoadFromFile` and MSXML `bin.hex`, so the script itself
+  cannot run under Wine).
 - Linux: `sh linux/patch.sh GAME_DIR`, then `GAME_DIR/play-proton.sh` (Proton,
   through umu-run if installed). `linux/install.sh` remains the way to a
   separate GOG installation with menu entry.
-- Gold: `-Update DvGeUpd303.exe -Cue CD01.cue` / `--update DvGeUpd303.exe
-  --cue CD01.cue`. See `notes/gold.md`, also for the CD check of 3.03.
+- Gold: `-Update DvGeUpd303.exe -Cue CD01.cue` / `/update:DvGeUpd303.exe
+  /cue:CD01.cue` / `--update DvGeUpd303.exe --cue CD01.cue`. See
+  `notes/gold.md`, also for the CD check of 3.03.
 - `sh tools/make_package.sh` writes packages with prebuilt DLLs to `dist/`.
 
 ## CI and releases
