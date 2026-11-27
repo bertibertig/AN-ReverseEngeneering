@@ -35,16 +35,18 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          for f in tools/*.sh linux/*.sh linux/alien-nations; do sh -n "$f"; done
+          for f in tools/*.sh linux/*.sh linux/alien-nations gold/*.sh gold/die-voelker-gold; do sh -n "$f"; done
           # -s sh: sourced helpers have no shebang; SC1087: "$ico[0]" is ImageMagick syntax.
-          shellcheck -S error -s sh -e SC1087 tools/*.sh linux/*.sh linux/alien-nations
+          shellcheck -S error -s sh -e SC1087 tools/*.sh linux/*.sh linux/alien-nations gold/*.sh gold/die-voelker-gold
 
-      - name: Check PowerShell script
+      - name: Check PowerShell scripts
         shell: pwsh
         run: |
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/windows/patch.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
+          foreach ($script in @("windows/patch.ps1", "gold/install.ps1")) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$script", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "${script}: $_" }; exit 1 }
+          }
 
       - name: Check edits.json
         run: python3 -c 'import json; json.load(open("common/edits.json"))'
@@ -59,6 +61,8 @@ jobs:
         run: |
           export AN_VERSION="$(git describe --tags --always --dirty)"
           sh tools/make_package.sh
+          # Music proxy of the Gold package (that package itself needs the discs).
+          sh tools/build_winmm.sh dist/winmm.dll
 
       - uses: actions/upload-artifact@v4
         with:

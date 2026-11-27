@@ -21,6 +21,32 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#ifdef OGGMM_AS_WINMM
+/* winmm.dll build (winmm_proxy.c): this DLL is winmm.dll itself and imports
+ * no WinMM, so the waveOut functions go through its forwarding thunks to the
+ * system winmm.dll. */
+#define OGGMM_WAVE(name) extern __typeof__(name) oggmm_##name __asm__("_fwd_" #name);
+OGGMM_WAVE(waveOutOpen)
+OGGMM_WAVE(waveOutClose)
+OGGMM_WAVE(waveOutPause)
+OGGMM_WAVE(waveOutRestart)
+OGGMM_WAVE(waveOutReset)
+OGGMM_WAVE(waveOutPrepareHeader)
+OGGMM_WAVE(waveOutUnprepareHeader)
+OGGMM_WAVE(waveOutWrite)
+#undef OGGMM_WAVE
+#define waveOutOpen oggmm_waveOutOpen
+#define waveOutClose oggmm_waveOutClose
+#define waveOutPause oggmm_waveOutPause
+#define waveOutRestart oggmm_waveOutRestart
+#define waveOutReset oggmm_waveOutReset
+#define waveOutPrepareHeader oggmm_waveOutPrepareHeader
+#define waveOutUnprepareHeader oggmm_waveOutUnprepareHeader
+#define waveOutWrite oggmm_waveOutWrite
+extern void *winmm_system_module;
+int winmm_proxy_attach(HINSTANCE self);
+#endif
+
 /* Wine's PE CRT startup expects these constructor/destructor sentinels. */
 void (*__xi_a[])(void) = { 0 };
 void (*__xi_z[])(void) = { 0 };
@@ -321,6 +347,12 @@ static mci_send_command_fn real_mci(void) {
     if (g_real_mci != 0) {
         return g_real_mci;
     }
+#ifdef OGGMM_AS_WINMM
+    if (winmm_system_module != 0) {
+        g_real_mci = (mci_send_command_fn)GetProcAddress((HMODULE)winmm_system_module, "mciSendCommandA");
+    }
+    return g_real_mci;
+#endif
     length = GetSystemDirectoryA(path, sizeof(path) - 16);
     if (length == 0 || length >= sizeof(path) - 16) {
         text_copy(path, "winmm.dll", sizeof(path));
@@ -1493,6 +1525,9 @@ MMRESULT WINAPI mixerSetControlDetails(HMIXEROBJ object, LPMIXERCONTROLDETAILS d
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = instance;
+#ifdef OGGMM_AS_WINMM
+        winmm_proxy_attach(instance);
+#endif
         init_trace();
         DisableThreadLibraryCalls(instance);
         InitializeCriticalSection(&g_lock);

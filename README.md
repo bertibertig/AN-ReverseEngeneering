@@ -231,6 +231,7 @@ SSE2, so the same DLLs work from Windows XP to Windows 11.
 python3 tools/selftest.py        # all patch variants (needs local AN.exe)
 sh tools/test_oggmm.sh           # oggmm.dll MCI/mixer harness under Wine
 sh tools/test_oggmm.sh --volume  # measures the music volume scaling
+sh tools/test_oggmm.sh --winmm   # the winmm.dll build (Gold package)
 sh tools/test_annet.sh           # multiplayer transport under Wine (--lan: with delay and loss)
 sh tools/test_anrip.sh           # anrip.exe (CD image -> WAV) under Wine
 sh tools/test_anhook.sh          # reimplemented functions vs. original code
@@ -288,6 +289,26 @@ Both patch an installed game in place (GOG, or Gold Edition with the update
   /cue:CD01.cue` / `--update DvGeUpd303.exe --cue CD01.cue`. See
   `notes/gold.md`, also for the CD check of 3.03.
 - `sh tools/make_package.sh` writes packages with prebuilt DLLs to `dist/`.
+
+## Gold Edition without CD (local package)
+
+The Flexbox release of the Gold Edition (JoWooD CD, 2003) has no copy
+protection. `tools/make_gold_package.sh` builds an install package from your
+own images: the Flexbox game files (add-on included, `dvge.exe` unchanged),
+the videos on the hard disk, and the music of the Gold CD as OGG, played by
+`winmm.dll` (the oggmm proxy built as winmm.dll, `tools/build_winmm.sh`).
+
+```sh
+sh tools/make_gold_package.sh --flexbox FLEXBOX/CD01.cue --music GOLD/CD01.cue \
+  --vorbis "Alien Nations/Bin"
+```
+
+The result, `dist/die-voelker-gold` (plus `.tar.gz` and `.zip`), contains game
+files: keep it for yourself. Inside, `install.sh` (Linux: Proton or Wine,
+menu entry, launcher `die-voelker-gold`) and `install.cmd` (Windows 7-11,
+asks for administrator rights for `%WINDIR%\DieVölkerGold.ini`) install it;
+`README.txt` describes both. The widescreen and other patches do not cover
+this executable yet. See `notes/gold.md`.
 
 ## CI and releases
 

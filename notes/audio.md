@@ -117,6 +117,25 @@ proxy that the patched executable imports instead of `WINMM.dll`:
 - Mixer calls went to the real mixer, which on current Windows/Wine has no
   CD line, so the music volume slider did nothing.
 
+### winmm.dll build (unchanged executables)
+
+`tools/build_winmm.sh` compiles `oggmm.c` with `-DOGGMM_AS_WINMM` together
+with `audio/winmm_proxy.c` into a DLL named `winmm.dll`. It is put next to an
+executable that is not patched (the Flexbox `dvge.exe` of the Gold package).
+Windows loads it from the program folder (winmm is no KnownDLL); Wine and
+Proton need `WINEDLLOVERRIDES=winmm=n,b`.
+
+Every module of the process that imports winmm.dll (ddraw, msvfw32, dsound)
+then binds to it, so it exports the whole WinMM API (211 names: Wine's
+exports plus the Windows-only WOW32/gfx/`*32Message` ones,
+`tools/make_winmm_proxy.py` → `audio/winmm_exports.h`, `audio/winmm.def`).
+The eight MCI/mixer functions are oggmm's; every other export is a
+`jmp [pointer]` into the system winmm.dll, loaded by its full path from the
+system directory in `DllMain` (SysWOW64 for a 32-bit process). The DLL
+imports no WinMM itself: oggmm's own waveOut calls go through the same
+thunks. `sh tools/test_oggmm.sh --winmm` runs the harness against it, loaded
+as winmm.dll, plus checks that forwarded calls reach the system DLL.
+
 Build the proxy with:
 
 ```sh

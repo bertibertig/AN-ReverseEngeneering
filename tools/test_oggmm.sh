@@ -4,19 +4,24 @@
 # Needs a local game install (default: "Alien Nations/Bin") for the Vorbis
 # DLLs and music/TrackNN.ogg, and a working Wine audio output.
 #
-#   sh tools/test_oggmm.sh [--volume] [path/to/Alien Nations/Bin]
+#   sh tools/test_oggmm.sh [--volume] [--winmm] [path/to/Alien Nations/Bin]
 #
 # The music is played into a private PulseAudio/PipeWire null sink, so
 # nothing is audible; set AN_TEST_AUDIBLE=1 to use the normal output.
 # --volume plays Track03 at 100 % and then 25 % mixer volume, records the
-# null sink and checks the level ratio.
+# null sink and checks the level ratio. --winmm tests the winmm.dll build
+# (tools/build_winmm.sh), loaded as winmm.dll with WINEDLLOVERRIDES=winmm=n,b.
 set -eu
 
 mode=harness
-if [ "${1:-}" = "--volume" ]; then
-  mode=volume
-  shift
-fi
+variant=oggmm
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --volume) mode=volume; shift ;;
+    --winmm) variant=winmm; shift ;;
+    *) break ;;
+  esac
+done
 
 bin_dir="${1:-Alien Nations/Bin}"
 if [ ! -d "$bin_dir/music" ]; then
@@ -49,7 +54,11 @@ elif [ "$mode" = volume ]; then
   exit 2
 fi
 
-AN_OGGMM_TRACE="${AN_OGGMM_TRACE:-1}" sh tools/build_oggmm.sh "$run_dir/oggmm.dll" >/dev/null
+AN_OGGMM_TRACE="${AN_OGGMM_TRACE:-1}" sh "tools/build_$variant.sh" "$run_dir/$variant.dll" >/dev/null
+export AN_TEST_DLL="$variant.dll"
+if [ "$variant" = winmm ]; then
+  export WINEDLLOVERRIDES="winmm=n,b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+fi
 
 . "$(cd "$(dirname "$0")" && pwd)/wine_paths.sh"
 clang --target=i686-windows-gnu -mwindows \

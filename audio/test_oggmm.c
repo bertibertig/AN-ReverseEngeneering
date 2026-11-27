@@ -383,11 +383,33 @@ DWORD WINAPI test_entry(void *unused) {
     char line[64];
     (void)unused;
 
+    char dll[32];
     window = CreateWindowExA(0, "STATIC", "oggmm test", 0, 0, 0, 10, 10, HWND_MESSAGE, 0, instance, 0);
-    module = LoadLibraryA("oggmm.dll");
-    check(module != 0 && window != 0, "load oggmm.dll and create window", GetLastError());
+    /* AN_TEST_DLL=winmm.dll: the winmm.dll build (tools/test_oggmm.sh --winmm). */
+    if (GetEnvironmentVariableA("AN_TEST_DLL", dll, sizeof(dll)) == 0 || dll[0] == 0) {
+        lstrcpyA(dll, "oggmm.dll");
+    }
+    module = LoadLibraryA(dll);
+    check(module != 0 && window != 0, "load the proxy DLL and create window", GetLastError());
     if (module == 0) {
         return 1;
+    }
+    if (lstrcmpiA(dll, "winmm.dll") == 0) {
+        typedef DWORD (WINAPI *time_fn)(void);
+        typedef UINT (WINAPI *count_fn)(void);
+        char path[MAX_PATH];
+        time_fn get_time = (time_fn)GetProcAddress(module, "timeGetTime");
+        count_fn wave_devices = (count_fn)GetProcAddress(module, "waveOutGetNumDevs");
+        DWORD first;
+        GetModuleFileNameA(module, path, sizeof(path));
+        check(GetModuleHandleA("winmm.dll") == module, "winmm.dll is the proxy from the program folder", 0);
+        check(get_time != 0 && wave_devices != 0, "forwarded exports present", 0);
+        if (get_time != 0 && wave_devices != 0) {
+            first = get_time();
+            Sleep(50);
+            check(get_time() - first >= 40, "timeGetTime forwarded to the system winmm.dll", get_time() - first);
+            check(wave_devices() >= 1, "waveOutGetNumDevs forwarded", wave_devices());
+        }
     }
     mci = (mci_fn)GetProcAddress(module, "mciSendCommandA");
     check(mci != 0, "mciSendCommandA exported", 0);

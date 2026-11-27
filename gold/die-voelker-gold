@@ -1,0 +1,124 @@
+#!/bin/sh
+# Starts Die Völker - Gold Edition (Flexbox 2001, no CD needed) with Proton,
+# or Wine if no Proton is found. Installed by install.sh of the Gold package.
+#
+#   die-voelker-gold [--wine] [--debug] [--winecfg] [--find-proton]
+#
+# Settings (environment or ~/.local/share/die-voelker-gold/launcher.conf):
+#   DVG_PROTON=DIR   Proton to use (default: newest GE-Proton, else Valve's)
+#   DVG_RUNNER=wine  use the system Wine instead of Proton
+#   DVG_DESKTOP=WxH  run in a Wine virtual desktop of that size
+set -eu
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+home="${DVG_HOME:-$data_home/die-voelker-gold}"
+[ -f "$home/launcher.conf" ] && . "$home/launcher.conf"
+game="$home/game"
+bin="$game/bin"
+
+find_proton() {
+  if [ -n "${DVG_PROTON:-}" ] && [ -f "$DVG_PROTON/proton" ]; then
+    printf '%s\n' "$DVG_PROTON"
+    return 0
+  fi
+  for root in "$data_home/Steam" "$HOME/.steam/root" "$HOME/.steam/steam" \
+              "$HOME/.var/app/com.valvesoftware.Steam/data/Steam"; do
+    [ -d "$root" ] || continue
+    found="$(ls -d "$root"/compatibilitytools.d/GE-Proton* 2>/dev/null | sort -V | tail -n 1)"
+    if [ -n "$found" ] && [ -f "$found/proton" ]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  done
+  for root in "$data_home/Steam" "$HOME/.steam/root" "$HOME/.steam/steam" \
+              "$HOME/.var/app/com.valvesoftware.Steam/data/Steam"; do
+    [ -d "$root/steamapps/common" ] || continue
+    found="$(ls -d "$root"/steamapps/common/Proton\ [0-9]* 2>/dev/null | sort -V | tail -n 1)"
+    for candidate in "$found" "$root/steamapps/common/Proton - Experimental"; do
+      if [ -n "$candidate" ] && [ -f "$candidate/proton" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+runner="${DVG_RUNNER:-proton}"
+tool=dvge.exe
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --wine) runner=wine ;;
+    --debug) export AN_OGGMM_TRACE=1 ;;
+    --winecfg) tool=winecfg ;;
+    --find-proton) find_proton; exit $? ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ -f "$bin/dvge.exe" ] || { echo "game not installed: $bin/dvge.exe" >&2; exit 1; }
+
+proton=""
+if [ "$runner" = proton ]; then
+  proton="$(find_proton)" || { echo "No Proton found; using Wine." >&2; runner=wine; }
+fi
+if [ "$runner" = wine ]; then
+  command -v wine >/dev/null 2>&1 || { echo "Neither Proton nor Wine found." >&2; exit 1; }
+  prefix="$home/prefix"
+else
+  prefix="$home/proton-prefix"
+fi
+
+export WINEPREFIX="$prefix"
+# winmm=n,b: the music proxy winmm.dll next to dvge.exe (OGG instead of CD audio).
+export WINEDLLOVERRIDES="winmm=n,b;mscoree=;mshtml=;winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+export WINEDEBUG="${WINEDEBUG:--all}"
+mkdir -p "$prefix"
+
+run() {
+  if [ "$runner" = wine ]; then
+    wine "$@"
+  elif command -v umu-run >/dev/null 2>&1; then
+    GAMEID="${GAMEID:-umu-0}" PROTONPATH="$proton" umu-run "$@"
+  else
+    steam="$HOME/.steam/root"
+    [ -d "$steam" ] || steam="$data_home/Steam"
+    STEAM_COMPAT_DATA_PATH="$prefix" STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam" \
+      "$proton/proton" waitforexitandrun "$@"
+  fi
+}
+
+if [ "$runner" = proton ]; then
+  # Prefix layout shared by umu-run and a plain "proton run".
+  [ -e "$prefix/pfx" ] || ln -s . "$prefix/pfx"
+fi
+if [ ! -f "$prefix/system.reg" ]; then
+  echo "Creating the prefix (this takes a moment)..."
+  (unset DISPLAY WAYLAND_DISPLAY; run wineboot -u >/dev/null 2>&1) || true
+  # Plain Wine returns while its display-less desktop process still runs; the
+  # game would then get no display driver (DirectDraw fails). Proton's
+  # waitforexitandrun already waits.
+  if [ "$runner" = wine ]; then wineserver -w 2>/dev/null || true; fi
+fi
+[ -d "$prefix/drive_c/windows" ] || { echo "prefix setup failed: $prefix" >&2; exit 1; }
+
+# C:\windows\DieVölkerGold.ini as the game's installer writes it. The game
+# folder is both HDD and CD search path: every file, the videos included, is
+# on the hard disk.
+path="Z:$(printf '%s' "$game" | tr '/' '\\')\\"
+printf '[Info]\r\nVersion=v3.0\r\n[SearchPaths]\r\nHDDSearchPath=%s\r\nCDSearchPath=%s\r\n' "$path" "$path" \
+  >"$prefix/drive_c/windows/DieVölkerGold.ini"
+
+if [ -n "${DVG_DESKTOP:-}" ] && [ "$tool" = dvge.exe ]; then
+  cd "$bin"
+  run explorer "/desktop=DieVoelkerGold,$DVG_DESKTOP" dvge.exe
+elif [ "$tool" = dvge.exe ]; then
+  cd "$bin"
+  run dvge.exe
+else
+  run "$tool"
+fi
+if [ -n "${AN_OGGMM_TRACE:-}" ] && [ -f "$bin/AN-oggmm.log" ]; then
+  echo "Music log: $bin/AN-oggmm.log"
+fi
