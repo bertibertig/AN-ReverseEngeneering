@@ -169,6 +169,14 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
       — Proton (headless, 2026-11-25): Start ok, 16 865 Objekte auf allen gleich
 - [ ] Einzelspieler-Spielstände von vorher laden (Format unverändert)
 
+## Flexbox-Mehrspieler und sechs Spieler (noch nicht committet)
+
+- [ ] **Flexbox/Gold 3.03:** Mehrspieler mit Weltparameter „Addon: ja“: Spielstart ohne Absturz beim Host (behoben: Geländeprüfung in `annet.dll` las das Kartenobjekt im GOG-Format)
+- [ ] **Flexbox:** 2 Spieler: beide Seiten starten, gleiche Karte (AN-net.log: „terrain of link 0 is the same“)
+- [ ] **Flexbox:** Client-Seitenleiste im Mehrspieler: richtiger Rahmen des eigenen Volks, kein weißer Bereich oben rechts (offener Fehler, siehe `notes/handoff-flexbox-multiplayer.md`)
+- [ ] **Flexbox:** 6 Spieler (jedes Volk zweimal): Lobby, Start, Startpositionen (mit MAGICEYE prüfen), eigene Städte; Weltgröße groß genug für 6 Spieler wählbar
+- [ ] **Flexbox:** Minikarte im Mehrspieler unter Proton/Windows normal (unter Wine in Xvfb weiß, nur Testumgebung)
+
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)
 
 - [ ] `sh linux/install.sh --check` wählt Proton (neuestes GE-Proton) und meldet umu-run und DLL-Toolchain

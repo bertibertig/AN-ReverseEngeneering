@@ -1377,19 +1377,20 @@ static int start(void) {
 /* Only the host simulates; it sends the results as a stream of events. The one
  * thing every machine computes itself is the terrain, from a seed in message
  * 0xfd. Compare a checksum of it once per game (map object at 0x004b3944:
- * tiles at +9, 8 bytes each, height at +4, ground at +7; edge length at +0x15). */
+ * tiles at +9, 8 bytes each, height at +4, ground at +7; edge length at +0x15).
+ * The Gold builds have 5 more bytes in front: tiles at +0x0e, edge at +0x1a. */
 static int g_terrain_pending;    /* client: seed received, generated next */
 
 static void take_terrain(void) {
     const uint8_t *map = (const uint8_t *)(uintptr_t)(uint32_t)I32(0x004b3944);
     const uint8_t *tile;
     uint32_t hash = 2166136261u;
-    int i, count;
+    int i, count, shift = g_build == BUILD_GOG ? 0 : 5;
     if (!g_in_game || !map) {
         return;
     }
-    tile = *(const uint8_t *const *)(map + 9);
-    count = *(const int *)(map + 0x15);
+    tile = *(const uint8_t *const *)(map + 9 + shift);
+    count = *(const int *)(map + 0x15 + shift);
     if (!tile || count <= 0 || count > 2048) {
         return;
     }

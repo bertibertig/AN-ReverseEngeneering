@@ -38,13 +38,14 @@ static const uint32_t g_flexbox_addresses[][2] = {
 #include "addresses_flexbox.h"
 };
 
-/* The tables are sorted. An address that is missing is a bug of this DLL. */
-static uintptr_t an_find(const uint32_t (*table)[2], int count, uint32_t address) {
+/* The tables are sorted. */
+static int an_search(const uint32_t (*table)[2], int count, uint32_t address, uint32_t *result) {
     int low = 0, high = count - 1;
     while (low <= high) {
         int middle = (low + high) / 2;
         if (table[middle][0] == address) {
-            return table[middle][1];
+            *result = table[middle][1];
+            return 1;
         }
         if (table[middle][0] < address) {
             low = middle + 1;
@@ -52,19 +53,31 @@ static uintptr_t an_find(const uint32_t (*table)[2], int count, uint32_t address
             high = middle - 1;
         }
     }
-    OutputDebugStringA("no address for this build");
     return 0;
 }
 
-static uintptr_t an_at(uint32_t address) {
+/* The address in the running program; 0 if the table has none. */
+static int an_lookup(uint32_t address, uint32_t *result) {
     if (g_build == BUILD_GOLD) {
-        return an_find(g_gold_addresses, (int)(sizeof(g_gold_addresses) / sizeof(g_gold_addresses[0])), address);
+        return an_search(g_gold_addresses, (int)(sizeof(g_gold_addresses) / sizeof(g_gold_addresses[0])), address,
+                         result);
     }
     if (g_build == BUILD_FLEXBOX) {
-        return an_find(g_flexbox_addresses, (int)(sizeof(g_flexbox_addresses) / sizeof(g_flexbox_addresses[0])),
-                       address);
+        return an_search(g_flexbox_addresses, (int)(sizeof(g_flexbox_addresses) / sizeof(g_flexbox_addresses[0])),
+                         address, result);
     }
-    return address;
+    *result = address;
+    return 1;
+}
+
+/* An address that is missing is a bug of this DLL. */
+static uintptr_t an_at(uint32_t address) {
+    uint32_t result;
+    if (an_lookup(address, &result)) {
+        return result;
+    }
+    OutputDebugStringA("no address for this build");
+    return 0;
 }
 
 #define AT(address) an_at(address)

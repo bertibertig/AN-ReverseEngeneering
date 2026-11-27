@@ -15,6 +15,10 @@
 enum { RACES = 3, SLOTS = 6, RECORD = 0x3c, PLAYER_DATA = 0x154, WORLD_DATA = 0xf18, TYPE_DATA = 0x18c };
 
 #define PTR(address) (*(uint8_t **)(address))
+/* The first value for the GOG AN.exe, the second for the Flexbox dvge.exe */
+/* An address of the Flexbox dvge.exe itself (not mapped from GOG) */
+#define FLEXBOX_ADDRESS(address) ((uintptr_t)(address))
+#define FLEX(gog, flexbox) (g_build == BUILD_FLEXBOX ? (flexbox) : (gog))
 #define GAME32(address) (*(int32_t *)(address))
 
 static uint32_t g_race_of[8] = { 0, 1, 2, 0, 1, 2, 6, 7 };
@@ -29,10 +33,10 @@ static uint8_t *g_cities_base;       /* g_cities as seen from the city panel */
 static int g_players_patched;
 static uint8_t *g_code, *g_code_end;
 
-static void *game_new(uint32_t size) { return ((void *(__cdecl *)(uint32_t))0x00493031)(size); }
-static void game_delete(void *p) { ((void(__cdecl *)(void *))0x00490680)(p); }
-static const char *game_text(int offset) { return *(const char **)(PTR(PTR(0x004b3908) + 4) + offset); }
-static uint8_t *session(void) { return PTR(0x004b3b1c); }
+static void *game_new(uint32_t size) { return ((void *(__cdecl *)(uint32_t))AT(0x00493031))(size); }
+static void game_delete(void *p) { ((void(__cdecl *)(void *))AT(0x00490680))(p); }
+static const char *game_text(int offset) { return *(const char **)(PTR(PTR(AT(0x004b3908)) + 4) + offset); }
+static uint8_t *session(void) { return PTR(AT(0x004b3b1c)); }
 static uint8_t *session_record(int slot) { return session() + 0x98 + slot * RECORD; }
 static int record_free(int slot) { return GAME32(session_record(slot)) == 0; }
 
@@ -40,30 +44,128 @@ static int record_free(int slot) { return GAME32(session_record(slot)) == 0; }
 
 static int hex_digit(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
 
+/* The patterns are written for the GOG AN.exe. In the Gold Edition's
+ * executables the addresses in them (absolute, and the targets of call/jmp
+ * rel32) become theirs through the address table, and the nation object is
+ * 0x34 bytes bigger: its fields from 0x25c on move by that much. */
+enum { NATION_FIELDS = 0x25c, NATION_END = 0x280 };
+static uint32_t g_nation_shift;
+
+static uint32_t port_value(uint32_t value) {
+    uint32_t result;
+    if (value >= 0x00401000 && value < 0x00540000 && an_lookup(value, &result)) {
+        return result;
+    }
+    return value;
+}
+
+/* A field of the nation object (GOG offset). */
+static int nation(int offset) { return offset >= NATION_FIELDS ? offset + (int)g_nation_shift : offset; }
+
+static void port_bytes(uint8_t *bytes, const uint8_t *literal, int n, uintptr_t from, uintptr_t at) {
+    int i;
+    for (i = 0; g_build != BUILD_GOG && i + 4 <= n; ++i) {
+        uint32_t v, result;
+        if (!(literal[i] && literal[i + 1] && literal[i + 2] && literal[i + 3])) {
+            continue;
+        }
+        copy(&v, bytes + i, 4);
+        if (from && i > 0 && literal[i - 1] && (bytes[i - 1] == 0xe8 || bytes[i - 1] == 0xe9) &&
+            an_lookup((uint32_t)(from + i + 4 + v), &result) && result) {
+            v = result - (uint32_t)(at + i + 4);
+        } else if (v >= 0x00401000 && v < 0x00540000 && an_lookup(v, &result) && result) {
+            v = result;
+        } else if (v - NATION_FIELDS <= NATION_END - NATION_FIELDS) {
+            v += g_nation_shift;
+        } else if (0u - v - NATION_FIELDS <= NATION_END - NATION_FIELDS) {
+            v -= g_nation_shift;
+        } else {
+            continue;
+        }
+        copy(bytes + i, &v, 4);
+        i += 3;
+    }
+}
+
 /* Hex digits; '*' is the next argument as 32 bits, '@' the same relative to
- * the byte after it. Returns the length. */
-static int assemble(uint8_t *out, uintptr_t at, const char *hex, const uintptr_t *values) {
+ * the byte after it. Written at "at"; "from" is the GOG address of the
+ * pattern (0: not in the game). The literal bytes are ported to the running
+ * build unless "native" (written for it). Returns the length. */
+static int assemble_ported(uint8_t *out, uintptr_t at, uintptr_t from, const char *hex, const uintptr_t *values,
+                           int native) {
+    uint8_t literal[128];
     int n = 0;
-    while (*hex) {
+    while (*hex && n < 124) {
         if (*hex == ' ') {
             ++hex;
         } else if (*hex == '*' || *hex == '@') {
-            uint32_t v = (uint32_t)(*values++ - (*hex == '@' ? at + n + 4 : 0));
+            uint32_t v = port_value((uint32_t)*values++);
+            if (*hex == '@') {
+                v -= (uint32_t)(at + n + 4);
+            }
             copy(out + n, &v, 4);
+            zero(literal + n, 4);
             n += 4;
             ++hex;
         } else {
+            literal[n] = 1;
             out[n++] = (uint8_t)(hex_digit(hex[0]) * 16 + hex_digit(hex[1]));
             hex += 2;
         }
     }
+    if (!native) {
+        port_bytes(out, literal, n, from, at);
+    }
     return n;
+}
+
+static int assemble(uint8_t *out, uintptr_t at, const char *hex, const uintptr_t *values) {
+    return assemble_ported(out, at, 0, hex, values, 0);
+}
+
+/* Places where the Flexbox dvge.exe has other code than the GOG AN.exe: its
+ * address and patterns (in its own terms). No "is": the patch's own, as it is.
+ * No "was": nothing to do in that build. */
+struct other_code {
+    uint32_t gog, address;
+    const char *was, *is;
+};
+static const struct other_code *g_other_code;
+static int g_other_count;
+
+static const struct other_code *other_code(uint32_t gog) {
+    int i;
+    for (i = 0; i < g_other_count; ++i) {
+        if (g_other_code[i].gog == gog) {
+            return &g_other_code[i];
+        }
+    }
+    return 0;
+}
+
+/* The address of a place in the running program (0: unknown). */
+static uintptr_t place(uint32_t gog) {
+    const struct other_code *other = other_code(gog);
+    uint32_t result;
+    if (other) {
+        return other->address;
+    }
+    return an_lookup(gog, &result) ? result : 0;
 }
 
 static void *stub(const char *hex, uintptr_t a, uintptr_t b, uintptr_t c) {
     uintptr_t values[3] = { a, b, c };
     void *result = g_code_end;
     g_code_end += assemble(g_code_end, (uintptr_t)g_code_end, hex, values);
+    {
+        char dump[3 * 48 + 1];
+        int i, n = (int)(g_code_end - (uint8_t *)result);
+        for (i = 0; i < n && i < 48; ++i) {
+            wsprintfA(dump + 3 * i, "%02x ", ((uint8_t *)result)[i]);
+        }
+        dump[3 * i] = 0;
+        trace("stub %p: %s", result, dump);
+    }
     return result;
 }
 
@@ -74,14 +176,24 @@ struct patch {
 };
 
 static int apply_patch(const struct patch *p, int write) {
-    uint8_t was[32], is[32];
-    uint8_t *at = (uint8_t *)(uintptr_t)p->address;
-    int length = assemble(was, 0, p->was, 0), n, i;
+    uint8_t was[128], is[128];
+    const struct other_code *other = other_code(p->address);
+    uint8_t *at = (uint8_t *)place(p->address);
+    const char *was_hex = other ? other->was : p->was, *is_hex = other && other->is ? other->is : p->is;
+    uintptr_t from = other ? 0 : p->address;
+    int length, n, i;
     DWORD old;
+    if (other && !other->was) {
+        return 1; /* not needed in this build */
+    }
+    if (!at) {
+        return 0;
+    }
+    length = assemble_ported(was, (uintptr_t)at, from, was_hex, 0, other != 0);
     if (!write) {
         return equal(at, was, length);
     }
-    n = assemble(is, p->address, p->is, p->values);
+    n = assemble_ported(is, (uintptr_t)at, from, is_hex, p->values, other != 0);
     for (i = n; i < length; ++i) {
         is[i] = 0x90;
     }
@@ -98,10 +210,11 @@ static int apply_patch(const struct patch *p, int write) {
  * addresses. */
 static void *detour_stub(uint32_t address, const char *prologue) {
     void *result = g_code_end;
+    const struct other_code *other = other_code(address);
     uintptr_t back;
-    int n = assemble(g_code_end, 0, prologue, 0);
+    int n = assemble_ported(g_code_end, 0, 0, other ? other->was : prologue, 0, other != 0);
     g_code_end += n;
-    back = address + (uint32_t)n;
+    back = place(address) + (uint32_t)n;
     g_code_end += assemble(g_code_end, (uintptr_t)g_code_end, "e9@", &back);
     return result;
 }
@@ -124,12 +237,12 @@ static void push_back(uint8_t *list, const void *value, int size) { /* {-, head,
 /* 0x40e770 loads the object types at every start of a game. */
 static void __fastcall load_types(uint8_t *db, int unused, const char *path) {
     int slot, id, kind;
-    ((void(__thiscall *)(void *, const char *))0x0040e770)(db, path);
+    ((void(__thiscall *)(void *, const char *))AT(0x0040e770))(db, path);
     if (!session()) {
         return;
     }
     for (slot = RACES; slot < SLOTS; ++slot) {
-        int base = (int)g_race_of[slot], count = GAME32(0x004b377c);
+        int base = (int)g_race_of[slot], count = GAME32(AT(0x004b377c));
         uint8_t **from = *(uint8_t ***)(db + base * 0x10 + 4);
         uint8_t **to = *(uint8_t ***)(db + slot * 0x10 + 4);
         for (id = 0; id < count; ++id) {
@@ -153,34 +266,35 @@ static void __fastcall load_types(uint8_t *db, int unused, const char *path) {
 
 /* Slots 3 to 5 show the graphics of slots 0 to 2. The table has graphics of
  * its own there (pictures of the menus) that are only used through their file
- * names; they come back before the table is freed. */
-enum { SLOT_GRAPHICS = 0x3e, SHARED = RACES * SLOT_GRAPHICS };
-static uint32_t g_own_graphics[SHARED], *g_shared_table;
+ * names; they come back before the table is freed. A category has 0x3e
+ * graphics (GOG; 0x44 in the Flexbox dvge.exe, room for eight there too). */
+enum { MOST_GRAPHICS = RACES * 0x44 };
+static uint32_t g_own_graphics[MOST_GRAPHICS], *g_shared_table;
 
 static void __cdecl load_graphics(void) {
-    int i;
-    ((void(__cdecl *)(void))0x00486050)();
-    g_shared_table = session() ? *(uint32_t **)0x004b3914 : 0;
-    for (i = 0; g_shared_table && i < SHARED; ++i) {
-        g_own_graphics[i] = g_shared_table[SHARED + i];
-        g_shared_table[SHARED + i] = g_shared_table[i];
+    int i, shared = RACES * FLEX(0x3e, 0x44);
+    ((void(__cdecl *)(void))AT(0x00486050))();
+    g_shared_table = session() ? *(uint32_t **)AT(0x004b3914) : 0;
+    for (i = 0; g_shared_table && i < shared; ++i) {
+        g_own_graphics[i] = g_shared_table[shared + i];
+        g_shared_table[shared + i] = g_shared_table[i];
     }
 }
 
 static void __fastcall free_graphics(uint32_t *table) {
-    int i;
-    for (i = 0; table == g_shared_table && i < SHARED; ++i) {
-        table[SHARED + i] = g_own_graphics[i];
+    int i, shared = RACES * FLEX(0x3e, 0x44);
+    for (i = 0; table == g_shared_table && i < shared; ++i) {
+        table[shared + i] = g_own_graphics[i];
     }
     g_shared_table = 0;
-    ((void(__fastcall *)(void *))0x0043ca00)(table);
+    ((void(__fastcall *)(void *))AT(0x0043ca00))(table);
 }
 
 /* 0x411000 reads a file of world records, which now have room for six players
  * (the allocation is patched). */
 static void *__fastcall load_worlds(uint8_t *list, int unused, const char *path) {
     uint8_t **record, **end;
-    ((void *(__thiscall *)(void *, const char *))0x00411000)(list, path);
+    ((void *(__thiscall *)(void *, const char *))AT(0x00411000))(list, path);
     end = *(uint8_t ***)(list + 8);
     for (record = *(uint8_t ***)(list + 4); record && record < end; ++record) {
         if (*record) {
@@ -197,30 +311,30 @@ static void *__cdecl new_world(uint32_t size) { return game_new(size + RACES * P
 static int __cdecl find_positions(uint8_t *list) {
     static const uint32_t thirds[] = { 0x55555556, 0x40000000, 0x33333334, 0x2aaaaaab };
     static int attempt;
-    int players = session() ? GAME32(0x004af878) : 0, found;
+    int players = session() ? GAME32(AT(0x004af878)) : 0, found;
     if (players > RACES) {
         /* More tries and a smaller distance, the smaller the longer it takes. */
         int step = 1 + attempt / 6;
         struct patch tries[] = {
-            { 0x0048579c, "8d4104", "8d417f", { 0 } },
-            { 0x004857a7, "8d441206", "8d44127f", { 0 } },
+            { 0x0048579c, "8d4104", FLEX("8d417f", "8d427f"), { 0 } },
+            { 0x004857a7, "8d441206", FLEX("8d44127f", "8d44007f"), { 0 } },
             { 0x00485944, "b856555555", "b8*", { thirds[step > 3 ? 3 : step] } },
         };
         struct patch original[] = {
-            { 0x0048579c, "8d4104", "8d4104", { 0 } },
-            { 0x004857a7, "8d441206", "8d441206", { 0 } },
+            { 0x0048579c, "8d4104", FLEX("8d4104", "8d4204"), { 0 } },
+            { 0x004857a7, "8d441206", FLEX("8d441206", "8d440006"), { 0 } },
             { 0x00485944, "b856555555", "b856555555", { 0 } },
         };
         int i;
         for (i = 0; i < 3; ++i) {
             apply_patch(&tries[i], 1);
         }
-        ((int(__cdecl *)(void *))0x00485770)(list);
+        ((int(__cdecl *)(void *))AT(0x00485770))(list);
         for (i = 0; i < 3; ++i) {
             apply_patch(&original[i], 1);
         }
     } else {
-        found = ((int(__cdecl *)(void *))0x00485770)(list) & 0xff;
+        found = ((int(__cdecl *)(void *))AT(0x00485770))(list) & 0xff;
         if (!found || !players) {
             return found;
         }
@@ -238,11 +352,11 @@ static int __cdecl find_positions(uint8_t *list) {
 /* 0x484330 starts a game; nations exist already in multiplayer. */
 static void __cdecl start_game(void *argument) {
     int slot;
-    uint8_t *nations = PTR(0x004b38bc);
+    uint8_t *nations = PTR(AT(0x004b38bc));
     /* The number of nations is part of the savegames. */
-    PTR(0x004b38c0) = PTR(0x004b38c4) = nations + 4 * (session() ? SLOTS : RACES);
-    GAME32(0x004af4a8) = -1;
-    GAME32(0x004af4ac) = -1;
+    PTR(AT(0x004b38c0)) = PTR(AT(0x004b38c4)) = nations + 4 * (session() ? SLOTS : RACES);
+    GAME32(AT(0x004af4a8)) = -1;
+    GAME32(AT(0x004af4ac)) = -1;
     for (slot = 0; slot < SLOTS; ++slot) {
         int race = (int)g_race_of[slot] * 4;
         g_slot_names[slot] = game_text(0x1d0 + race);
@@ -253,7 +367,7 @@ static void __cdecl start_game(void *argument) {
             g_slot_names[slot] = g_slot_relations[slot] = g_slot_cities[slot] = g_slot_text[slot];
         }
     }
-    ((void(__cdecl *)(void *))0x00484330)(argument);
+    ((void(__cdecl *)(void *))AT(0x00484330))(argument);
 }
 
 /* -------------------------------------------------------------- the nation */
@@ -267,17 +381,27 @@ static void __cdecl hook_race_path(int slot, const char *file, char *out) {
     g_race_path(slot >= RACES && slot < SLOTS ? slot - RACES : slot, file, out);
 }
 
+/* "dv.idb"; the Flexbox dvge.exe takes "ao.idb" when the world says so
+ * (+0xa50, as at 0x4325aa there). */
+static const char *inventions_file(void) {
+    if (g_build == BUILD_FLEXBOX) {
+        return (const char *)(GAME32(PTR(FLEXBOX_ADDRESS(0x4c0c4c)) + 0xa50) > 0 ? FLEXBOX_ADDRESS(0x4bcb00)
+                                                                              : FLEXBOX_ADDRESS(0x4bcaf8));
+    }
+    return (const char *)AT(0x004afa64);
+}
+
 /* The constructor looks for the inventions of the player's race; with a slot
  * from 3 on that has to be done before. */
 static void *__fastcall hook_nation(uint8_t *self, int unused, int slot, char computer, int level) {
     if (slot >= RACES && slot < SLOTS && !g_slot_objects[slot]) {
-        char *path = (char *)0x004b5470;
+        char *path = (char *)AT(0x004b5470);
         uint8_t *inventions = game_new(0x1c);
-        PTR(PTR(0x004b38bc) + slot * 4) = self;
-        self[0x260] = (uint8_t)computer;
-        *(uint32_t *)(self + 0x25c) = 0;
-        hook_race_path(slot, (const char *)0x004afa64, path);
-        ((void *(__thiscall *)(void *, const char *, int))0x004100f0)(inventions, path, slot);
+        PTR(PTR(AT(0x004b38bc)) + slot * 4) = self;
+        self[nation(0x260)] = (uint8_t)computer;
+        *(uint32_t *)(self + nation(0x25c)) = 0;
+        hook_race_path(slot, inventions_file(), path);
+        ((void *(__thiscall *)(void *, const char *, int))AT(0x004100f0))(inventions, path, slot);
         g_slot_objects[slot] = inventions;
     }
     return g_nation(self, slot, computer, level);
@@ -286,24 +410,24 @@ static void *__fastcall hook_nation(uint8_t *self, int unused, int slot, char co
 /* --------------------------------------------------------------- the lobby */
 
 static void set_local_slot(int slot) {
-    GAME32(0x004af3cc) = slot;
-    GAME32(0x004af3d0) = slot % RACES + 3;
-    ((void(__cdecl *)(int, int))0x00426e90)(4, slot % RACES);
-    ((void(__cdecl *)(void))0x0042e1c0)();
+    GAME32(AT(0x004af3cc)) = slot;
+    GAME32(AT(0x004af3d0)) = slot % RACES + 3;
+    ((void(__cdecl *)(int, int))AT(0x00426e90))(4, slot % RACES);
+    ((void(__cdecl *)(void))AT(0x0042e1c0))();
 }
 
 
 /* Callback of the three race buttons. */
 static void __cdecl choose_race(void *button, int race) {
     uint8_t wish = (uint8_t)race;
-    GAME32(0x004af8a0) = 4;
+    GAME32(AT(0x004af8a0)) = 4;
     if (session() && !record_free(race) && record_free(race + RACES)) {
         wish = (uint8_t)(race + RACES);
     }
     trace("race %d, slot %d", race, wish);
     set_local_slot(wish);
-    if (session() && ((int(__thiscall *)(void *, int, int, void *, int, void *))0x0044f880)(session(), 1, 0, &wish, 1, 0) < 0) {
-        ((void(__cdecl *)(const char *, void *))0x00426890)(game_text(0x1c8), 0);
+    if (session() && ((int(__thiscall *)(void *, int, int, void *, int, void *))AT(0x0044f880))(session(), 1, 0, &wish, 1, 0) < 0) {
+        ((void(__cdecl *)(const char *, void *))AT(0x00426890))(game_text(0x1c8), 0);
     }
 }
 
@@ -325,7 +449,7 @@ static void __fastcall hook_race_screen(void *screen, int unused, uint8_t *recor
 /* Replaces 0x42e7c0: compares the records with the current ones and writes
  * the differences to the lobby. */
 static void __cdecl announce(const uint8_t *records) {
-    char *text = (char *)0x004b39e8;
+    char *text = (char *)AT(0x004b39e8);
     int slot;
     for (slot = 0; slot < SLOTS; ++slot) {
         const uint8_t *now_ = records + slot * RECORD, *before = session_record(slot);
@@ -337,14 +461,14 @@ static void __cdecl announce(const uint8_t *records) {
         } else {
             wsprintfA(text, game_text(0x1dc), now_ + 4, game_text(0x1d0 + (int)g_race_of[slot] * 4));
         }
-        ((void(__cdecl *)(char *, int))0x00412f40)(text, 0);
-        ((void(__thiscall *)(void *, int, int))0x004302d0)(PTR(0x004b5634), 0, 0);
+        ((void(__cdecl *)(char *, int))AT(0x00412f40))(text, 0);
+        ((void(__thiscall *)(void *, int, int))AT(0x004302d0))(PTR(AT(0x004b5634)), 0, 0);
     }
 }
 
 /* The host may have given us another slot than we asked for. */
 static void follow_host(void) {
-    int slot, own = GAME32(session() + 0x10), mine = GAME32(0x004af3cc);
+    int slot, own = GAME32(session() + 0x10), mine = GAME32(AT(0x004af3cc));
     if (mine == -1 || own == 0) {
         return;
     }
@@ -365,14 +489,14 @@ static void __cdecl records_received(const uint8_t *message) {
     }
     copy(session() + 0x98, message + 3, SLOTS * RECORD);
     follow_host();
-    if (PTR(0x004b3b10)) {
+    if (PTR(AT(0x004b3b10))) {
         return;
     }
     copy(shown, message + 3, SLOTS * RECORD);
     if (index < SLOTS) {
         GAME32(shown + index * RECORD) = index;
     }
-    hook_race_screen(PTR(0x004b3b0c), 0, shown);
+    hook_race_screen(PTR(AT(0x004b3b0c)), 0, shown);
 }
 
 /* Host: a player (its record) has chosen a slot. */
@@ -402,7 +526,7 @@ static void __cdecl slot_requested(uint8_t *record, uint8_t *wish) {
 /* The city panel keeps a list of {name, id} per nation. Ours has six; list 0
  * of the panel only keeps the number of own cities. */
 static void city_changed(uint8_t *panel, int slot) {
-    if (slot == GAME32(0x004af3cc)) {
+    if (slot == GAME32(AT(0x004af3cc))) {
         GAME32(panel + 0x4c) = (int32_t)g_cities[slot].size;
     }
 }
@@ -441,9 +565,10 @@ static void remove_city(int slot, int id) {
     }
 }
 
-static void __fastcall add_city(uint8_t *panel, int unused, const char *name, int id, int slot) {
+/* The Flexbox dvge.exe keeps three more values per city (fourth argument). */
+static void city_added(uint8_t *panel, const char *name, int id, int slot, const uint32_t *more) {
     void *list = PTR(panel + 0x78);
-    uint32_t value[2], *head, *node;
+    uint32_t value[5], *head, *node;
     int length = lstrlenA(name) + 1;
     char *own;
     if (slot < 0 || slot >= SLOTS) {
@@ -454,27 +579,39 @@ static void __fastcall add_city(uint8_t *panel, int unused, const char *name, in
     copy(own, name, length);
     value[0] = (uint32_t)(uintptr_t)own;
     value[1] = (uint32_t)id;
-    push_back((uint8_t *)&g_cities[slot], value, 8);
+    if (more) {
+        copy(value + 2, more, 12);
+    }
+    push_back((uint8_t *)&g_cities[slot], value, more ? 20 : 8);
     city_changed(panel, slot);
-    if (slot != GAME32(0x004af3cc)) {
+    if (slot != GAME32(AT(0x004af3cc))) {
         return;
     }
-    ((void(__fastcall *)(void *))0x00421ec0)(list);
+    ((void(__fastcall *)(void *))AT(0x00421ec0))(list);
     head = (uint32_t *)(uintptr_t)g_cities[slot].head;
     for (node = (uint32_t *)(uintptr_t)head[0]; node != head; node = (uint32_t *)(uintptr_t)node[0]) {
-        ((void(__thiscall *)(void *, uint32_t, uint32_t, int))0x00422d10)(list, node[2], node[3], 1);
+        ((void(__thiscall *)(void *, uint32_t, uint32_t, int))AT(0x00422d10))(list, node[2], node[3], 1);
     }
-    ((void(__thiscall *)(void *, int))0x00422110)(list, id);
-    ((void(__fastcall *)(void *))0x004221b0)(list);
+    ((void(__thiscall *)(void *, int))AT(0x00422110))(list, id);
+    ((void(__fastcall *)(void *))AT(0x004221b0))(list);
+}
+
+static void __fastcall add_city(uint8_t *panel, int unused, const char *name, int id, int slot) {
+    city_added(panel, name, id, slot, 0);
+}
+
+static void __fastcall add_city_flexbox(uint8_t *panel, int unused, const char *name, int id, int slot,
+                                        const uint32_t *more) {
+    city_added(panel, name, id, slot, more);
 }
 
 static void __fastcall drop_city(uint8_t *panel, int unused, int id, int slot) {
     void *list = PTR(panel + 0x78);
     remove_city(slot, id);
     city_changed(panel, slot);
-    if (slot == GAME32(0x004af3cc)) {
-        ((void(__thiscall *)(void *, int))0x00422890)(list, id);
-        ((void(__fastcall *)(void *))0x004221b0)(list);
+    if (slot == GAME32(AT(0x004af3cc))) {
+        ((void(__thiscall *)(void *, int))AT(0x00422890))(list, id);
+        ((void(__fastcall *)(void *))AT(0x004221b0))(list);
     }
 }
 
@@ -522,8 +659,8 @@ static void __fastcall hook_diplomacy_panel_end(uint8_t *self) {
 /* The heading of the diplomacy panel is right of the buttons; with more than
  * two buttons it moves below the rest of the panel. */
 static const char *__cdecl diplomacy_heading(RECT *place) {
-    const uint8_t *panel = PTR(0x004b3a8c);
-    int slot = GAME32(0x004af4ac), i, buttons = 0;
+    const uint8_t *panel = PTR(AT(0x004b3a8c));
+    int slot = GAME32(AT(0x004af4ac)), i, buttons = 0;
     for (i = 0; panel && i < SLOTS; ++i) {
         buttons += *(void *const *)(panel + 0x58 + i * 4) != 0;
     }
@@ -537,6 +674,31 @@ static const char *__cdecl diplomacy_heading(RECT *place) {
 /* ------------------------------------------------------------ installation */
 
 #define RACE_TABLE (uintptr_t) g_race_of
+
+/* The Flexbox dvge.exe (March 2001) where its code differs (see
+ * notes/players.md). */
+enum { FLEXBOX_ONLY = 0xf0000000 };
+static const struct other_code g_flexbox_code[] = {
+    /* Start of a multiplayer game: the world is loaded by 0x42a8c0 (= GOG
+     * 0x426e90, patched there), and 0x4324f0 starts the game (patched at
+     * 0x432695). */
+    { 0x42e57e, 0, 0, 0 },
+    { 0x42e5a5, 0, 0, 0 },
+    { 0x42bfe1, 0, 0, 0 },
+    { 0x426f1a, 0x42a971, "8b51048b0482", 0 },
+    { 0x42e69c, 0x432680, "81f9fc030000", "81f9f8070000" },
+    { 0x424700, 0x427e60, "83ec14538b5c2424", 0 },
+    { 0x45e3e6, 0x464533, "b868fdffff8dbb98020000", "b85cfdffff8dbba4020000" },
+    { 0x45e3f7, 0x464544, "8a4ffd", "8a4ff8" },
+    { 0x4570e4, 0x45cde2, "83f908", "83f914" },
+    { 0x457177, 0x45ce78, "66c743092900", "66c743094700" },
+    { 0x4624c2, 0x46884e, "83b8a000000002", "83b8a000000005" },
+    { 0x48579c, 0x4910d8, "8d4204", 0 },
+    { 0x4857a7, 0x4910e2, "8d440006", 0 },
+    { 0x485f8f, 0x4927d7, "83fb0c", "83fb18" },
+    /* Only in this build: another "is this a player" test */
+    { FLEXBOX_ONLY + 1, 0x4687bf, "83b8a000000002", "83b8a000000005" },
+};
 
 static int install_players(void) {
     int i, n = 0, bad = 0;
@@ -564,7 +726,11 @@ static int install_players(void) {
     static const uint32_t nation_sites[] = { 0x42b85d, 0x45495f, 0x45eb77, 0x485cae };
     static const uint32_t resource_sites[] = { 0x42dea6, 0x42df8c, 0x42e07c, 0x42e16c, 0x42e228 };
 
-    if (g_build != BUILD_GOG) {
+    if (g_build == BUILD_FLEXBOX) {
+        g_other_code = g_flexbox_code;
+        g_other_count = (int)(sizeof(g_flexbox_code) / sizeof(g_flexbox_code[0]));
+        g_nation_shift = 0x34;
+    } else if (g_build != BUILD_GOG) {
         return 0;
     }
     g_code = g_code_end = VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -572,7 +738,7 @@ static int install_players(void) {
         return 0;
     }
     for (i = 0; i < SLOTS; ++i) {
-        g_slot_pictures[i] = ((const char **)0x004af4b8)[i % RACES];
+        g_slot_pictures[i] = ((const char **)AT(0x004af4b8))[i % RACES];
     }
     g_cities_base = (uint8_t *)((uintptr_t)g_cities - 0x44);
 
@@ -640,12 +806,18 @@ static int install_players(void) {
     }
     BYTES(0x42e69c, "81fafc030000", "81faf8070000");
     PATCH(0x426f1a, "8b4a048b1481", "e8@90",
-          stub("8b4a04 50 833d1c3b4b0000 7407 8b0485* 8b1481 58 c3", RACE_TABLE, 0, 0), 0);
+          g_build == BUILD_FLEXBOX ? stub("8b5104 833d1c3b4b0000 7407 8b0485* 8b0482 c3", RACE_TABLE, 0, 0)
+                                   : stub("8b4a04 50 833d1c3b4b0000 7407 8b0485* 8b1481 58 c3", RACE_TABLE, 0, 0),
+          0);
     PATCH(0x42e5a5, "8b40048b0cb8", "e8@90",
           stub("8b4004 89f9 833d1c3b4b0000 7407 8b0c8d* 8b0c88 c3", RACE_TABLE, 0, 0), 0);
     PATCH(0x426ef5, "e806a1feff", "e8@", load_worlds, 0);
     PATCH(0x42e57e, "e87d2afeff", "e8@", load_worlds, 0);
     PATCH(0x485bff, "e86cfbffff", "e8@", find_positions, 0);
+    /* find_positions changes these while it runs: only checked here */
+    BYTES(0x48579c, "8d4104", FLEX("8d4104", "8d4204"));
+    BYTES(0x4857a7, "8d441206", FLEX("8d441206", "8d440006"));
+    BYTES(0x485944, "b856555555", "b856555555");
 
     /* The size of the world in the menu: 1024 x 1024 after 512 x 512 */
     BYTES(0x42d78e, "83f80a", "83f80b");
@@ -702,7 +874,7 @@ static int install_players(void) {
     PATCH(0x45cdf0, "6aff68b8204a00", "e9@", hook_nation, 0);
 
     /* Names of the cities */
-    PATCH(0x424700, "83ec08538b5c2418", "e9@", add_city, 0);
+    PATCH(0x424700, "83ec08538b5c2418", "e9@", FLEX((void *)add_city, (void *)add_city_flexbox), 0);
     PATCH(0x424810, "55568b742410", "e9@", drop_city, 0);
     PATCH(0x424ef0, "8b4424048d444012", "e9@", city_name, 0);
     PATCH(0x423983, "a1ccf34a00", "a1*", &g_zero, 0);
@@ -766,9 +938,13 @@ static int install_players(void) {
     g_diplomacy_panel = (panel_constructor)(uintptr_t)detour_stub(0x41f130, "a1a0564b00");
     g_diplomacy_panel_end = (panel_destructor)(uintptr_t)detour_stub(0x41f1c0, "6aff68780a4a00");
 
+    if (g_build == BUILD_FLEXBOX) {
+        BYTES(FLEXBOX_ONLY + 1, "", "");
+    }
     for (i = 0; i < n; ++i) {
         if (!apply_patch(&patches[i], 0)) {
-            trace("six players: unexpected bytes at %p", (void *)(uintptr_t)patches[i].address);
+            trace("six players: unexpected bytes at %p (here %p)", (void *)(uintptr_t)patches[i].address,
+                  (void *)place(patches[i].address));
             ++bad;
         }
     }

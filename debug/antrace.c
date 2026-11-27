@@ -104,6 +104,19 @@ static LONG WINAPI trace_exception(EXCEPTION_POINTERS *exception) {
         write_text(file, " ");
         write_hex(file, stack_value);
     }
+    /* Further up: values that point into the game's code, most of them
+     * return addresses (a call chain to look up in the disassembly). */
+    write_text(file, "\ncode on the stack:");
+    for (index = 0; index < 512; ++index) {
+        if (IsBadReadPtr((const void *)(ULONG_PTR)(context->Esp + index * 4), 4)) {
+            break;
+        }
+        stack_value = *(DWORD *)(ULONG_PTR)(context->Esp + index * 4);
+        if (stack_value >= 0x00401000 && stack_value < 0x004b2000) {
+            write_text(file, " ");
+            write_hex(file, stack_value);
+        }
+    }
     write_text(file, "\n");
     CloseHandle(file);
     OutputDebugStringA("Alien Nations crash logged to AN-crash.log");
