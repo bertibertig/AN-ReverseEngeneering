@@ -45,6 +45,7 @@ jobs:
           AN_VERSION="$TAG" sh tools/make_package.sh
           cd dist
           mv alien-nations-patch-windows.zip "alien-nations-patch-$TAG-windows.zip"
+          mv alien-nations-patch-windows-xp.zip "alien-nations-patch-$TAG-windows-xp.zip"
           mv alien-nations-patch-linux.tar.gz "alien-nations-patch-$TAG-linux.tar.gz"
           sha256sum alien-nations-patch-* > SHA256SUMS
           cat SHA256SUMS

@@ -63,7 +63,8 @@ else
     echo
     echo "## Installation"
     echo
-    echo "- Windows: unpack alien-nations-patch-$tag-windows.zip, run patch.cmd."
+    echo "- Windows 7/10/11: unpack alien-nations-patch-$tag-windows.zip, run patch.cmd."
+    echo "- Windows XP: unpack alien-nations-patch-$tag-windows-xp.zip, run patch-xp.cmd."
     echo "- Linux/Proton: unpack alien-nations-patch-$tag-linux.tar.gz, run sh patch.sh GAME_DIR."
     echo
     echo "No game files are included; the patch needs an installed game (GOG or Gold 3.03)."

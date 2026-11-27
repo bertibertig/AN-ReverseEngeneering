@@ -330,7 +330,7 @@ package): it copies the music to `bin\music\TrackNN.wav` with `anrip.exe` and
   (opened in `$EDITOR`; `--notes FILE` to pass your own), then creates and
   pushes the annotated tag `v1.0`. `--dry-run` stops before the tag.
 - `.github/workflows/release.yml` runs on the tag. It builds
-  `alien-nations-patch-v1.0-{windows.zip,linux.tar.gz}` with a VERSION file
+  `alien-nations-patch-v1.0-{windows.zip,windows-xp.zip,linux.tar.gz}` with a VERSION file
   and `SHA256SUMS`, then publishes the GitHub release with the tag message
   as notes. A tag like `v1.1-rc1` becomes a pre-release; any other is
   marked latest.
