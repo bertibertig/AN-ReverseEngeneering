@@ -224,7 +224,7 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] `alien-nations-patch-v1.0-linux.tar.gz`: `sh patch.sh SPIELORDNER`, Start über Proton
 - [ ] `VERSION` im Paket zeigt `v1.0`
 
-## Windows XP (`windows/patch-xp.cmd`, noch nicht committet)
+## Windows XP (`windows/patch-xp.cmd`, Commit f148cb5)
 
 - [ ] **XP:** `patch-xp.cmd` (Doppelklick) findet die GOG-Version über die Registry, schreibt `AN-patched.exe`, `AN-patched-debug.exe` und die vier DLLs
 - [ ] **XP:** `patch-xp.cmd /gamedir:"C:\…"` mit Leerzeichen/Umlauten im Pfad; Prüfung dauert auf alter Hardware unter einer Minute
