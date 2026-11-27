@@ -271,6 +271,16 @@ Lokales Paket `dist/die-voelker-gold` (nicht im Git): Flexbox-`dvge.exe` (März 
 - [ ] **Win 10/11:** Flexbox normal von CD installieren, Gold-`.cue` auf `flexbox-music.cmd` ziehen: Musik (WAV) im Menü und in der Partie, kein CD nötig (Commit 9de0d55)
 - [ ] **XP:** dasselbe mit `flexbox-music.cmd`
 
+## Flexbox gepatcht, Editionsschalter (Commit cf445a2)
+
+- [ ] **Linux:** Gold-Paket neu bauen und installieren, Start über das Menü: `dvge-patched.exe` läuft, in den Einstellungen 1920x1080 wählbar, Partie zeigt das breite Bild
+- [ ] Mausrad-Zoom und Strg+Mausrad (UI-Größe) in einer Flexbox-Partie; Werte bleiben nach Neustart
+- [ ] Mehrspieler über TCP zwischen zwei Flexbox-Installationen (LAN); GOG/3.03 sehen das Spiel nicht
+- [ ] `die-voelker-gold --original` startet die unveränderte `dvge.exe` mit Musik; `--debug` schreibt `AN-*.log`
+- [ ] **Win 10/11:** `install.cmd`: Verknüpfung startet `dvge-patched.exe`, Firewall-Abfrage beim ersten Mehrspielerspiel
+- [ ] **Win 10/11:** `patch.cmd` auf eine normale Flexbox-Installation (von CD): erkennt „Gold Edition Flexbox“ ohne Angabe; `-Edition Gold` lehnt sie ab
+- [ ] **XP:** `patch-xp.cmd /edition:flexbox` auf eine Flexbox-Installation; danach `rip-music.cmd` mit der Gold-`.cue`
+
 ## Release v1.3 (Tag v1.3, Pakete aus GitHub Actions)
 
 - [ ] **Win 10/11:** `alien-nations-patch-v1.3-windows.zip`: `patch.cmd` auf die GOG-Version wie bisher; `flexbox-music.cmd` auf eine Flexbox-Installation (Musik ohne CD)
