@@ -235,6 +235,12 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **XP:** `/shortcut` legt die Desktop-Verknüpfung an, `/uninstall` entfernt alle erzeugten Dateien
 - [ ] **Win 10/11:** die neuen DLLs (ohne C-Runtime, ohne SSE2) laufen auch dort wie vorher
 
+## Release v1.1 (Tag v1.1, Pakete aus GitHub Actions)
+
+- [ ] **XP:** `alien-nations-patch-v1.1-windows.zip` entpacken, `patch-xp.cmd` auf die GOG-Version: Spiel startet mit Musik
+- [ ] **Win 10/11:** dasselbe Paket mit `patch.cmd`: Spiel startet, Mehrspieler-Liste findet andere
+- [ ] `VERSION` im Paket zeigt `v1.1`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
