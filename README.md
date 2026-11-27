@@ -103,9 +103,10 @@ Games in the network appear in the list by themselves; interrupted connections
 resume without losing anything. All players need the patched game, and the host
 must be reachable on TCP and UDP ports 47630-47637. See `notes/multiplayer.md`.
 
-With `annet.dll` (GOG version only) a multiplayer game takes up to six
-players, and every race can be played twice. The world size menu also offers
-1024 x 1024 (after small, medium and large), in single player too. Single
+With `annet.dll` (GOG version and the Flexbox Gold Edition) a multiplayer
+game takes up to six players, and every race can be played twice. The world
+size menu also offers 1024 x 1024 after small, medium and large ("1024" in the
+GOG version, "riesig" in the Flexbox one), in single player too. Single
 player keeps three nations and the savegame format. See `notes/players.md`.
 
 For crash diagnostics, build the debug variant and place `antrace.dll` beside

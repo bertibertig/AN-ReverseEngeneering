@@ -21,6 +21,9 @@ enum { RACES = 3, SLOTS = 6, RECORD = 0x3c, PLAYER_DATA = 0x154, WORLD_DATA = 0x
 #define FLEX(gog, flexbox) (g_build == BUILD_FLEXBOX ? (flexbox) : (gog))
 #define GAME32(address) (*(int32_t *)(address))
 
+/* Keys of places that only the Flexbox dvge.exe has (g_flexbox_code) */
+enum { FLEXBOX_ONLY = 0xf0000000 };
+
 static uint32_t g_race_of[8] = { 0, 1, 2, 0, 1, 2, 6, 7 };
 static void *g_slot_objects[8];      /* replaces 0x4b50c8 */
 static const char *g_slot_pictures[SLOTS]; /* replaces 0x4af4b8 */
@@ -157,15 +160,6 @@ static void *stub(const char *hex, uintptr_t a, uintptr_t b, uintptr_t c) {
     uintptr_t values[3] = { a, b, c };
     void *result = g_code_end;
     g_code_end += assemble(g_code_end, (uintptr_t)g_code_end, hex, values);
-    {
-        char dump[3 * 48 + 1];
-        int i, n = (int)(g_code_end - (uint8_t *)result);
-        for (i = 0; i < n && i < 48; ++i) {
-            wsprintfA(dump + 3 * i, "%02x ", ((uint8_t *)result)[i]);
-        }
-        dump[3 * i] = 0;
-        trace("stub %p: %s", result, dump);
-    }
     return result;
 }
 
@@ -306,6 +300,99 @@ static void *__fastcall load_worlds(uint8_t *list, int unused, const char *path)
 
 static void *__cdecl new_world(uint32_t size) { return game_new(size + RACES * PLAYER_DATA); }
 
+/* The Flexbox dvge.exe has a second way to find start positions on add-on
+ * maps (0x49131c, world +0xa50 > 0): it collects candidates {x, y, z} in the
+ * list 0x4c0a68 and takes the first three (0x4918b9). Those lie in the three
+ * biggest land regions (or far enough apart on one); the ones after them are
+ * random places in the biggest region, without a distance between them. For
+ * more players the collecting goes on until there is one per player
+ * (0x491c4b, 0x491f54), and this decides what is taken: the first three, then
+ * each time the candidate farthest from the ones taken (the world wraps).
+ * Too few candidates, or none far enough: give up (0x491f5f, the game's own
+ * way out) and the game makes another map. Called from the stub with the
+ * registers of pushad; frame[0] is edi, frame[8] the return address. */
+static void *g_draw_stub;
+
+static uint32_t wrapped(int32_t a, int32_t b, int32_t edge) {
+    int32_t d = a - b;
+    if (d < 0) {
+        d = -d;
+    }
+    if (edge > 0) {
+        d %= edge;
+        if (edge - d < d) {
+            d = edge - d;
+        }
+    }
+    return (uint32_t)d;
+}
+
+static void __cdecl draw_positions(uint32_t *frame) {
+    enum { MOST = 256 };
+    int32_t *place_of[MOST];
+    int players = GAME32(AT(0x004af878)), count = 0, taken, i, j;
+    int32_t edge = GAME32(PTR(FLEXBOX_ADDRESS(0x004c0c6c)) + 0x1a);
+    uint32_t enough = (uint32_t)(edge / 10) * (uint32_t)(edge / 10);
+    uint32_t **head = *(uint32_t ***)FLEXBOX_ADDRESS(0x004c0a6c), **node;
+    for (node = (uint32_t **)head[0]; node != head && count < MOST; node = (uint32_t **)node[0]) {
+        place_of[count++] = (int32_t *)(node + 2);
+    }
+    for (taken = RACES; taken < players && count >= players; ++taken) {
+        uint32_t best = 0;
+        int farthest = -1;
+        for (j = taken; j < count; ++j) {
+            uint32_t nearest = 0xffffffff;
+            for (i = 0; i < taken; ++i) {
+                uint32_t dx = wrapped(place_of[j][0], place_of[i][0], edge);
+                uint32_t dy = wrapped(place_of[j][1], place_of[i][1], edge);
+                if (dx * dx + dy * dy < nearest) {
+                    nearest = dx * dx + dy * dy;
+                }
+            }
+            if (nearest > best) {
+                best = nearest;
+                farthest = j;
+            }
+        }
+        if (farthest < 0 || best < enough) {
+            break;
+        }
+        for (i = 0; i < 3; ++i) {
+            int32_t swap = place_of[taken][i];
+            place_of[taken][i] = place_of[farthest][i];
+            place_of[farthest][i] = swap;
+        }
+    }
+    if (count < players || taken < players) {
+        trace("add-on map: %d places for %d players, %d far enough apart", count, players, taken);
+        frame[8] = FLEXBOX_ADDRESS(0x00491f5f);
+    } else {
+        for (i = 0; i < players; ++i) {
+            trace("start position %d: %d, %d", i, place_of[i][0], place_of[i][1]);
+        }
+        frame[0] = (uint32_t)players;
+    }
+}
+
+static void addon_positions(int players) {
+    static char count[16];
+    struct patch now[] = {
+        { FLEXBOX_ONLY + 2, "", "e8@", { (uintptr_t)g_draw_stub } },
+        { FLEXBOX_ONLY + 3, "", count, { 0 } },
+        { FLEXBOX_ONLY + 4, "", count, { 0 } },
+    };
+    int i;
+    if (players > RACES) {
+        wsprintfA(count, "837c2418%02x", players);
+    } else {
+        now[0].is = "bf03000000";
+        lstrcpyA(count, "837c241803");
+    }
+    for (i = 0; g_build == BUILD_FLEXBOX && i < 3; ++i) {
+        apply_patch(&now[i], 1);
+    }
+}
+
 /* Finds the start positions (list at +4, count at +8). The result 0 makes the
  * game try another map. */
 static int __cdecl find_positions(uint8_t *list) {
@@ -329,7 +416,9 @@ static int __cdecl find_positions(uint8_t *list) {
         for (i = 0; i < 3; ++i) {
             apply_patch(&tries[i], 1);
         }
+        addon_positions(players);
         ((int(__cdecl *)(void *))AT(0x00485770))(list);
+        addon_positions(0);
         for (i = 0; i < 3; ++i) {
             apply_patch(&original[i], 1);
         }
@@ -677,7 +766,6 @@ static const char *__cdecl diplomacy_heading(RECT *place) {
 
 /* The Flexbox dvge.exe (March 2001) where its code differs (see
  * notes/players.md). */
-enum { FLEXBOX_ONLY = 0xf0000000 };
 static const struct other_code g_flexbox_code[] = {
     /* Start of a multiplayer game: the world is loaded by 0x42a8c0 (= GOG
      * 0x426e90, patched there), and 0x4324f0 starts the game (patched at
@@ -698,6 +786,10 @@ static const struct other_code g_flexbox_code[] = {
     { 0x485f8f, 0x4927d7, "83fb0c", "83fb18" },
     /* Only in this build: another "is this a player" test */
     { FLEXBOX_ONLY + 1, 0x4687bf, "83b8a000000002", "83b8a000000005" },
+    /* Only in this build: start positions on add-on maps (see find_positions) */
+    { FLEXBOX_ONLY + 2, 0x4918b9, "bf03000000", 0 },
+    { FLEXBOX_ONLY + 3, 0x491c4b, "837c241803", 0 },
+    { FLEXBOX_ONLY + 4, 0x491f54, "837c241803", 0 },
 };
 
 static int install_players(void) {
@@ -819,10 +911,11 @@ static int install_players(void) {
     BYTES(0x4857a7, "8d441206", FLEX("8d441206", "8d440006"));
     BYTES(0x485944, "b856555555", "b856555555");
 
-    /* The size of the world in the menu: 1024 x 1024 after 512 x 512 */
+    /* The size of the world in the menu: 1024 x 1024 after 512 x 512. The
+     * Flexbox dvge.exe names the sizes (klein, mittel, groß). */
     BYTES(0x42d78e, "83f80a", "83f80b");
     PATCH(0x42d858, "8bb6a0040000", "e8@",
-          stub("8bb6a0040000 833d2c004b000a 7505 be* c3", (uintptr_t)"1024", 0, 0), 0);
+          stub("8bb6a0040000 833d2c004b000a 7505 be* c3", (uintptr_t)FLEX("1024", "riesig"), 0, 0), 0);
 
     /* Types, graphics, start of the game */
     PATCH(0x484672, "e8f9a0f8ff", "e8@", load_types, 0);
@@ -939,7 +1032,20 @@ static int install_players(void) {
     g_diplomacy_panel_end = (panel_destructor)(uintptr_t)detour_stub(0x41f1c0, "6aff68780a4a00");
 
     if (g_build == BUILD_FLEXBOX) {
+        static const struct patch addon[] = {
+            { FLEXBOX_ONLY + 2, "", "", { 0 } },
+            { FLEXBOX_ONLY + 3, "", "", { 0 } },
+            { FLEXBOX_ONLY + 4, "", "", { 0 } },
+        };
         BYTES(FLEXBOX_ONLY + 1, "", "");
+        /* changed only while find_positions runs: only checked here */
+        for (i = 0; i < 3; ++i) {
+            if (!apply_patch(&addon[i], 0)) {
+                trace("six players: unexpected bytes at %p", (void *)place(addon[i].address));
+                ++bad;
+            }
+        }
+        g_draw_stub = stub("60 54 e8@ 83c404 61 c3", (uintptr_t)draw_positions, 0, 0);
     }
     for (i = 0; i < n; ++i) {
         if (!apply_patch(&patches[i], 0)) {

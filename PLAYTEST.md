@@ -173,8 +173,14 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
 
 - [ ] **Flexbox/Gold 3.03:** Mehrspieler mit Weltparameter „Addon: ja“: Spielstart ohne Absturz beim Host (behoben: Geländeprüfung in `annet.dll` las das Kartenobjekt im GOG-Format)
 - [ ] **Flexbox:** 2 Spieler: beide Seiten starten, gleiche Karte (AN-net.log: „terrain of link 0 is the same“)
-- [ ] **Flexbox:** Client-Seitenleiste im Mehrspieler: richtiger Rahmen des eigenen Volks, kein weißer Bereich oben rechts (offener Fehler, siehe `notes/handoff-flexbox-multiplayer.md`)
-- [ ] **Flexbox:** 6 Spieler (jedes Volk zweimal): Lobby, Start, Startpositionen (mit MAGICEYE prüfen), eigene Städte; Weltgröße groß genug für 6 Spieler wählbar
+- [ ] **Flexbox:** Seitenleiste im Mehrspieler: Rahmen des eigenen Volks (Amazonen: Bambus), kein weißer Bereich oben rechts
+      — Proton (headless, 2026-11-27): Host Amazonen + Client Sajiki ok. Der Fehler kam vom Testaufbau: Instanzen teilten sich die Datei `interface.ic`, die das Spiel beim Start mit den Grafiken des eigenen Volks neu schreibt. Auf getrennten Rechnern tritt er nicht auf; zwei Instanzen auf einem PC brauchen je einen eigenen Spielordner.
+- [ ] **Flexbox:** 6 Spieler (jedes Volk zweimal): Lobby, Start, Startpositionen (mit MAGICEYE prüfen), eigene Städte
+      — Proton (headless, 2026-11-27): Addon nein/groß und Addon ja/groß: 6 getrennte Startplätze, Gelände überall gleich, kein DESYNC
+- [ ] **Flexbox:** 6 Spieler mit „Addon: ja“ (eigene Startplatzsuche des Add-ons): 6 Startplätze weit auseinander, keine zwei Spieler am selben Ort (noch nicht committet)
+      — Proton (headless, 2026-11-27): groß und riesig, Abstände ≥ 1/10 Kartenbreite, AN-net.log „start position N“
+- [ ] **Flexbox:** Weltgröße „riesig“ (1024 × 1024) nach „groß“, mit und ohne Addon; 2 und 6 Spieler starten (noch nicht committet)
+      — Proton (headless, 2026-11-27): Beschriftung „riesig“, 2 Spieler ok, 6 Spieler ok in 2 von 3 Läufen; einmal beendete sich der Host kurz nach dem Erzeugen der Karte ohne Absturzprotokoll (nicht wieder aufgetreten, Ursache offen)
 - [ ] **Flexbox:** Minikarte im Mehrspieler unter Proton/Windows normal (unter Wine in Xvfb weiß, nur Testumgebung)
 
 ## Proton (`linux/install.sh`, `linux/alien-nations`, Commit 0f4e57f)

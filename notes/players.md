@@ -1,7 +1,7 @@
-# Six players, same race twice, 1024 maps (`net/players.c`, GOG only)
+# Six players, same race twice, 1024 maps (`net/players.c`, GOG and Flexbox)
 
 Part of `annet.dll`; installed at load time when the code bytes match the
-GOG `AN.exe` (Gold 3.03: not installed). About 190 patches, checked first and
+GOG `AN.exe` or the Flexbox `dvge.exe` (Gold 3.03: not installed). About 190 patches, checked first and
 applied all or none; `AN-net.log` (trace on) says `six players: N patches`.
 The network protocol number rises from 2 to 3 so old and new DLLs do not meet.
 
@@ -44,3 +44,35 @@ The network protocol number rises from 2 to 3 so old and new DLLs do not meet.
 
 Not tested: Windows, long matches, fights between six players, multiplayer
 savegames, speed on a real display with six players on 1024.
+
+## Flexbox Gold Edition (2026-11-27)
+
+- Addresses go through `AT()` (`common/addresses_flexbox.h`); patterns are
+  ported (absolute values, rel32 targets, nation fields from 0x25c on +0x34).
+  Places with other code are in `g_flexbox_code`; `FLEXBOX_ONLY + n` keys are
+  places only this build has.
+- Graphics: 0x44 per category instead of 0x3e. Cities: 20-byte list nodes
+  (`add_city_flexbox`, three more values). Inventions: `ao.idb`/`dv.idb`.
+- World size: the menu names the sizes (klein/mittel/groß = 7..9, with the
+  add-on at least 8); 10 is named "riesig".
+- **Start positions on add-on maps.** `find_positions` (0x491080) takes its
+  own way when `world(0x4c0c4c)+0xa50 > 0` (0x49131c): it splits the land
+  into regions (0x44cea0), and with more than three regions of at least 2000
+  tiles collects candidates `{x, y, z}` in the list 0x4c0a68 (one in each of
+  the three biggest, then up to nine random ones per region), otherwise (size
+  7 only) candidates on the biggest region with a shrinking distance
+  (300 -> 70). Then it takes the *first* three (0x4918b9, `mov edi,3`;
+  0x402f30 is `begin()`). For more than three players, while it runs:
+  0x491c4b/0x491f54 count to the number of players, and 0x4918b9 calls
+  `draw_positions`, which keeps the first three and moves the candidate
+  farthest from those taken (wrapping world) to the next place, until there is
+  one per player. Fewer candidates, or the best one nearer than a tenth of the
+  world's edge: it returns to 0x491f5f (the game's own failure) and a new map
+  is made. Before this, players 4-6 could start on the same spot.
+- Multiplayer test harness: every instance needs its own `interface.ic`. The
+  game rewrites it at the start of a game with the graphics of its own race;
+  a shared file gave the side panel of another race (with a white area).
+- Tested (GE-Proton 11-12, Xvfb, 2026-11-27): 2 players (Addon ja, 1920x1080),
+  6 players on groß (Addon nein/ja) and riesig (Addon ja): equal terrain on all,
+  no DESYNC, six separate start positions. On riesig with six players the host
+  once ended right after the map was made, without a crash log (1 of 3 runs).
