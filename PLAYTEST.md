@@ -256,10 +256,25 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] Abschnitt „What you need“ der Release-Notizen stimmt mit dem überein, was beim Patchen tatsächlich gebraucht wurde
 - [ ] `VERSION` im Paket zeigt `v1.2`
 
+## Gold-Paket ohne CD (Flexbox + OGG-Musik, `tools/make_gold_package.sh`, Commit ca0a877)
+
+Lokales Paket `dist/die-voelker-gold` (nicht im Git): Flexbox-`dvge.exe` (März 2001, ohne Kopierschutz) unverändert, Musik der Gold-CD als OGG über `winmm.dll`.
+
+- [ ] **Linux:** `sh install.sh`, Start über das Menü „Die Völker Gold Edition“ (Proton): Intro, Menü mit Musik Track02, ohne CD
+- [ ] **Linux:** Addon-Kampagne „Zeit der Veränderung“ und eine normale Kampagne starten: Karte lädt, Musik Track03 ff. läuft, Schleife nach Track11
+- [ ] Musik-Lautstärkeregler in den Einstellungen wirkt; Alt-Tab pausiert und setzt die Musik fort
+- [ ] Spiel speichern und laden (Spielstand liegt in `game/savegames`), dabei läuft der gespeicherte Track weiter
+- [ ] Outro-Video am Ende einer Kampagne läuft von der Platte
+- [ ] **Win 10/11:** `install.cmd` (fragt nach Adminrechten), Desktop-Verknüpfung „Die Voelker Gold“: Spiel startet ohne CD mit Musik aus `bin\music`
+- [ ] **Win 10/11:** als normaler Benutzer spielen und speichern (Schreibrechte im Spielordner), `install.cmd -Uninstall` sichert die Spielstände in „Dokumente“
+- [ ] Erneutes `install.sh`/`install.cmd` über eine bestehende Installation behält Spielstände und `dv.cfg`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
 - `sh tools/test_oggmm.sh`: 52 MCI/Mixer-Prüfungen unter Wine (stumm über Null-Sink)
+- `sh tools/test_oggmm.sh --winmm`: dieselben Prüfungen mit der `winmm.dll`-Variante, als winmm.dll geladen, plus Weiterleitung an die System-WinMM (56 Prüfungen)
+- Gold-Paket unter Wine und GE-Proton 11-12 (Xvfb, Null-Sink, frisches Prefix): Menü Track02, Addon-Mission „Zeit der Veränderung“ lädt ohne CD, Track03 per Kreuzkorrelation erkannt; Deinstallation sichert Spielstände
 - `sh tools/test_oggmm.sh --volume`: Musikpegel bei 25 % = ¼ (gemessen 0,250)
 - `sh tools/test_annet.sh` (auch `--lan`): Finden, Beitreten, 3000 Nachrichten je Richtung in Reihenfolge, Verbindungsabbrüche, Chat, Verlassen
 - `sh tools/test_anhook.sh`: nachimplementierte Funktionen gegen den Originalcode aus der lokalen AN.exe (3 Mio. Eingaben, 0 Abweichungen)
