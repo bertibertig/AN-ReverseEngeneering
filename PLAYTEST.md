@@ -177,9 +177,9 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
       — Proton (headless, 2026-11-27): Host Amazonen + Client Sajiki ok. Der Fehler kam vom Testaufbau: Instanzen teilten sich die Datei `interface.ic`, die das Spiel beim Start mit den Grafiken des eigenen Volks neu schreibt. Auf getrennten Rechnern tritt er nicht auf; zwei Instanzen auf einem PC brauchen je einen eigenen Spielordner.
 - [ ] **Flexbox:** 6 Spieler (jedes Volk zweimal): Lobby, Start, Startpositionen (mit MAGICEYE prüfen), eigene Städte
       — Proton (headless, 2026-11-27): Addon nein/groß und Addon ja/groß: 6 getrennte Startplätze, Gelände überall gleich, kein DESYNC
-- [ ] **Flexbox:** 6 Spieler mit „Addon: ja“ (eigene Startplatzsuche des Add-ons): 6 Startplätze weit auseinander, keine zwei Spieler am selben Ort (noch nicht committet)
+- [ ] **Flexbox:** 6 Spieler mit „Addon: ja“ (eigene Startplatzsuche des Add-ons): 6 Startplätze weit auseinander, keine zwei Spieler am selben Ort (Commit 5ff9951)
       — Proton (headless, 2026-11-27): groß und riesig, Abstände ≥ 1/10 Kartenbreite, AN-net.log „start position N“
-- [ ] **Flexbox:** Weltgröße „riesig“ (1024 × 1024) nach „groß“, mit und ohne Addon; 2 und 6 Spieler starten (noch nicht committet)
+- [ ] **Flexbox:** Weltgröße „riesig“ (1024 × 1024) nach „groß“, mit und ohne Addon; 2 und 6 Spieler starten (Commit 5ff9951)
       — Proton (headless, 2026-11-27): Beschriftung „riesig“, 2 Spieler ok, 6 Spieler ok in 2 von 3 Läufen; einmal beendete sich der Host kurz nach dem Erzeugen der Karte ohne Absturzprotokoll (nicht wieder aufgetreten, Ursache offen)
 - [ ] **Flexbox:** Minikarte im Mehrspieler unter Proton/Windows normal (unter Wine in Xvfb weiß, nur Testumgebung)
 
