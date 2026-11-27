@@ -169,7 +169,7 @@ Vorbereitung: `linux/install.sh` neu ausführen oder `--view`-EXE + `anvid.dll` 
       — Proton (headless, 2026-11-25): Start ok, 16 865 Objekte auf allen gleich
 - [ ] Einzelspieler-Spielstände von vorher laden (Format unverändert)
 
-## Flexbox-Mehrspieler und sechs Spieler (noch nicht committet)
+## Flexbox-Mehrspieler und sechs Spieler (Commit 2c7a230)
 
 - [ ] **Flexbox/Gold 3.03:** Mehrspieler mit Weltparameter „Addon: ja“: Spielstart ohne Absturz beim Host (behoben: Geländeprüfung in `annet.dll` las das Kartenobjekt im GOG-Format)
 - [ ] **Flexbox:** 2 Spieler: beide Seiten starten, gleiche Karte (AN-net.log: „terrain of link 0 is the same“)

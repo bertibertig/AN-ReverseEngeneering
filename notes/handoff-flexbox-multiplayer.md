@@ -3,9 +3,9 @@
 Goal of the user: multiplayer with up to 6 players in the patched Flexbox Gold
 Edition (`dvge.exe` 2001, timestamp 0x3aae5706), with world sizes that are big
 enough for 6 players. Committed so far: cf445a2 (Flexbox patched, edition
-switch) and ba16b69 (checklist). Nothing below is committed or pushed.
+switch), ba16b69 (checklist) and 2c7a230 (everything below). Not pushed.
 
-## Uncommitted work in the tree
+## Work in commit 2c7a230
 
 - `net/players.c`: six players ported to Flexbox.
   - All game addresses go through `AT()`.
