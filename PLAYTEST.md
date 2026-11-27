@@ -302,6 +302,14 @@ Lokales Paket `dist/die-voelker-gold` (nicht im Git): Flexbox-`dvge.exe` (März 
 - [ ] **Linux:** `alien-nations-patch-v1.3-linux.tar.gz`: `tools/make_gold_package.sh` baut das Gold-Paket ohne Repository, `install.sh` und Start mit Musik
 - [ ] `VERSION` in allen drei Paketen zeigt `v1.3`
 
+## Release v1.4 (Tag v1.4, Pakete aus GitHub Actions)
+
+- [ ] **Win 10/11:** `alien-nations-patch-v1.4-windows.zip`: `patch.cmd` auf eine Flexbox-Installation erkennt sie und patcht; Mehrspieler zu zweit über LAN mit „Addon: ja“
+- [ ] **XP:** `alien-nations-patch-v1.4-windows-xp.zip`: `patch-xp.cmd /edition:flexbox` auf eine Flexbox-Installation
+- [ ] **Linux:** `alien-nations-patch-v1.4-linux.tar.gz` ohne Repository: `patch.sh` und `tools/make_gold_package.sh` laufen (Paket brachte `addresses_flexbox.h` vorher nicht mit, Commit c42d576)
+      — lokal (2026-11-27): GOG- und Flexbox-EXE gepatcht, Gold-Paket gebaut
+- [ ] `VERSION` in allen drei Paketen zeigt `v1.4`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
