@@ -250,6 +250,12 @@ Vorbereitung: `sh tools/build_anhook.sh`, `python3 tools/patch_native.py --audio
 - [ ] **Win 10/11:** dasselbe Paket mit `patch.cmd`: Spiel startet, Mehrspieler-Liste findet andere
 - [ ] `VERSION` im Paket zeigt `v1.1`
 
+## Release v1.2 (Tag v1.2, Pakete aus GitHub Actions)
+
+- [ ] `alien-nations-patch-v1.2-windows.zip` entpacken, Gold-`.cue` auf `rip-music.cmd` ziehen: Musik und gepatchtes Spiel wie oben
+- [ ] Abschnitt „What you need“ der Release-Notizen stimmt mit dem überein, was beim Patchen tatsächlich gebraucht wurde
+- [ ] `VERSION` im Paket zeigt `v1.2`
+
 ## Automatisch geprüft (kein Playtest nötig)
 
 - `python3 tools/selftest.py`: alle Patch-Varianten, Determinismus, nur erwartete Bytes geändert, Caves gemappt, Importe, Fehlerfälle
