@@ -310,6 +310,14 @@ asks for administrator rights for `%WINDIR%\DieVölkerGold.ini`) install it;
 `README.txt` describes both. The widescreen and other patches do not cover
 this executable yet. See `notes/gold.md`.
 
+The release packages carry what this needs, without game files: the Linux
+package has `tools/make_gold_package.sh`, `gold/` and a prebuilt
+`dll/winmm.dll`. On Windows, install the Flexbox release from its CD as usual
+and drag the `.cue` of the Gold CD image onto `flexbox-music.cmd` (Windows
+package): it copies the music to `bin\music\TrackNN.wav` with `anrip.exe` and
+`winmm.dll` next to `dvge.exe`. It finds the game through
+`DieVölkerGold.ini` and accepts only the Flexbox `dvge.exe`.
+
 ## CI and releases
 
 - `.github/workflows/build.yml` runs on every push to main and every pull

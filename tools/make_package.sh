@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the patch packages for players (no game file inside):
 #   dist/alien-nations-patch-windows.zip   patch.ps1, patch-xp.js, rip-music.cmd,
-#                                          anrip.exe, edits.json, dll/
-#   dist/alien-nations-patch-linux.tar.gz  patch.sh, tools/, common/, dll/
+#                                          flexbox-music.cmd, anrip.exe,
+#                                          edits.json, dll/
+#   dist/alien-nations-patch-linux.tar.gz  patch.sh, tools/, common/, gold/, dll/
 # Both contain a VERSION file (AN_VERSION, else git describe).
 # The DLLs are built with mingw-w64 unless AN_DLL_TOOLCHAIN says otherwise.
 set -eu
@@ -13,7 +14,7 @@ export AN_DLL_TOOLCHAIN="${AN_DLL_TOOLCHAIN:-mingw}"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/dll" dist
-for name in oggmm anvid annet antrace; do
+for name in oggmm anvid annet antrace winmm; do
   sh "tools/build_$name.sh" "$work/dll/$name.dll" >/dev/null
 done
 sh tools/build_anrip.sh "$work/anrip.exe" >/dev/null
@@ -21,12 +22,16 @@ sh tools/build_anrip.sh "$work/anrip.exe" >/dev/null
 win="$work/alien-nations-patch-windows"
 mkdir -p "$win"
 cp -R "$work/dll" windows/patch.ps1 windows/patch.cmd windows/patch-xp.js windows/patch-xp.cmd \
-  windows/rip-music.cmd "$work/anrip.exe" common/edits.json "$win/"
+  windows/rip-music.cmd windows/flexbox-music.cmd "$work/anrip.exe" common/edits.json "$win/"
 
 lin="$work/alien-nations-patch-linux"
 mkdir -p "$lin/tools" "$lin/common"
 cp -R "$work/dll" linux/patch.sh linux/alien-nations "$lin/"
-cp tools/patch_resolution.py tools/patch_widescreen.py tools/extract_cd_music.py "$lin/tools/"
+cp tools/patch_resolution.py tools/patch_widescreen.py tools/extract_cd_music.py \
+  tools/make_gold_package.sh "$lin/tools/"
+# Gold without CD: tools/make_gold_package.sh builds the install package from
+# your own Flexbox and Gold CD images (with dll/winmm.dll).
+cp -R gold "$lin/gold"
 cp common/addresses.h "$lin/common/"
 
 # VERSION in both packages: AN_VERSION (set by the release workflow), else git.

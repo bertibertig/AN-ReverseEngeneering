@@ -20,8 +20,9 @@
 # the OGG files when the game asks for CD audio. The package contains
 # copyrighted game files: it is for your own use and stays out of Git (dist/).
 #
-# Needs: python3, wine (msiexec), 7z, ffmpeg with libvorbis, a DLL toolchain;
-# optional: wrestool + icotool (menu icon), zip.
+# Needs: python3, wine (msiexec), 7z, ffmpeg with libvorbis, and a DLL
+# toolchain unless dll/winmm.dll is there (release package); optional:
+# wrestool + icotool (menu icon), zip.
 set -eu
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +47,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 for dll in libogg-0.dll libvorbis-0.dll libvorbisfile-3.dll; do
   [ -f "$vorbis/$dll" ] || die "--vorbis: $dll not found in '$vorbis'"
 done
-for tool in python3 wine 7z ffmpeg; do
+for tool in python3 wine wineserver 7z ffmpeg; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found"
 done
 ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libvorbis || die "ffmpeg has no libvorbis encoder"
@@ -119,8 +120,12 @@ for wav in "$work"/wav/Track*.wav; do
 done
 [ "$count" -gt 0 ] || die "no audio tracks on the Gold CD image"
 
-echo "Building winmm.dll ..."
-sh "$repo/tools/build_winmm.sh" "$bin/winmm.dll" >/dev/null
+if [ -f "$repo/dll/winmm.dll" ]; then
+  cp "$repo/dll/winmm.dll" "$bin/winmm.dll"   # release package: prebuilt
+else
+  echo "Building winmm.dll ..."
+  sh "$repo/tools/build_winmm.sh" "$bin/winmm.dll" >/dev/null
+fi
 for dll in libogg-0.dll libvorbis-0.dll libvorbisfile-3.dll; do
   cp "$vorbis/$dll" "$bin/$dll"
 done
@@ -137,7 +142,7 @@ if command -v wrestool >/dev/null 2>&1 && command -v icotool >/dev/null 2>&1; th
 fi
 {
   echo "Die Voelker - Gold Edition, Flexbox release (dvge.exe sha256 $exe_sha)"
-  echo "Music: $count tracks from the Gold CD as OGG (q6); winmm.dll from $(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "Music: $count tracks from the Gold CD as OGG (q6); winmm.dll from $(cat "$repo/VERSION" 2>/dev/null || git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "Built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } >"$out/VERSION"
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
